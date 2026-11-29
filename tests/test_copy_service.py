@@ -24,7 +24,7 @@ def service_type():
     return CopyService
 
 
-def seed(backend):
+def seed(backend, *, movie_title="Échos"):
     actors = {}
     for role in ("manager", "member"):
         identity, token = str(uuid.uuid4()), uuid.uuid4().hex * 2
@@ -49,7 +49,7 @@ def seed(backend):
         actors[role] = (identity, token)
     movie = {
         "id": str(uuid.uuid4()),
-        "title": "Échos",
+        "title": movie_title,
         "year": 2026,
         "director": "Auteur",
         "actors": [],
@@ -109,7 +109,7 @@ def exercise_edition_references(backend):
     from app.services.catalogue_model import etag
     from app.services.public_catalogue import PublicCatalogueService
 
-    actors, movie = seed(backend)
+    actors, movie = seed(backend, movie_title="Les Échos du fonds")
     token = actors["manager"][1]
     catalogue = CatalogueService(backend)
     copies = service_type()(backend)
@@ -211,7 +211,7 @@ def exercise_edition_race(backend):
     from app.services.catalogue_model import etag
     from app.services.public_catalogue import PublicCatalogueService
 
-    actors, movie = seed(backend)
+    actors, movie = seed(backend, movie_title=f"Échos du fonds {uuid.uuid4().hex}")
     token = actors["manager"][1]
     catalogue = CatalogueService(backend)
     copies = service_type()(backend)
