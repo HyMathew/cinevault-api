@@ -797,8 +797,16 @@ class MongoCatalogue(_Repository):
             selector["search_key"] = {"$regex": re.escape(query.query).replace("\0", r"\x00")}
         if query.genre:
             selector["genre_keys"] = query.genre
+        if query.actor:
+            selector["actors"] = query.actor
+        if query.director:
+            selector["director_key"] = query.director
         if query.year is not None:
+            if query.decade is not None and query.year // 10 * 10 != query.decade:
+                return [], 0
             selector["year"] = Int64(query.year)
+        elif query.decade is not None:
+            selector["year"] = {"$gte": Int64(query.decade), "$lt": Int64(query.decade + 10)}
         direction = -1 if query.sort.startswith("-") else 1
         field = "title_key" if query.sort.lstrip("-") == "title" else "year"
         order = [(field, direction), ("_id", direction)]

@@ -427,6 +427,23 @@
             }
           },
           {
+            "name": "actor",
+            "in": "query",
+            "description": "Crédit d’interprétation complet tel qu’enregistré, casse incluse.",
+            "schema": {"type": "string", "maxLength": 160}
+          },
+          {
+            "name": "director",
+            "in": "query",
+            "description": "Crédit de réalisation complet, comparé sans distinction de casse.",
+            "schema": {"type": "string", "maxLength": 320}
+          },
+          {
+            "name": "decade",
+            "in": "query",
+            "schema": {"type": "integer", "minimum": 1880, "maximum": 2100, "multipleOf": 10}
+          },
+          {
             "name": "support",
             "in": "query",
             "schema": {

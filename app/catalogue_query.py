@@ -39,23 +39,45 @@ class MovieQuery:
     sort: str = "title"
     limit: int = 24
     offset: int = 0
+    actor: str = ""
+    director: str = ""
+    decade: int | None = None
 
     def __post_init__(self):
         if (
             any(
                 type(value) is not str or not is_unicode(value)
-                for value in (self.query, self.genre, self.support, self.sort)
+                for value in (
+                    self.query,
+                    self.genre,
+                    self.support,
+                    self.sort,
+                    self.actor,
+                    self.director,
+                )
             )
             or self.query != self.query.strip().casefold()
             or self.genre != self.genre.strip().casefold()
             or len(self.query) > 200
             or len(self.genre) > 80
+            or len(self.actor) > 160
+            or self.actor != self.actor.strip()
+            or len(self.director) > 320
+            or self.director != self.director.strip().casefold()
             or self.support not in ("", *SUPPORTS)
             or self.sort not in ("title", "-title", "year", "-year")
             or type(self.limit) is not int
             or not 1 <= self.limit <= 100
             or type(self.offset) is not int
             or not 0 <= self.offset <= 10000
+            or (
+                self.decade is not None
+                and (
+                    type(self.decade) is not int
+                    or not 1880 <= self.decade <= 2100
+                    or self.decade % 10
+                )
+            )
             or (
                 self.year is not None
                 and (type(self.year) is not int or not 1888 <= self.year <= 2100)
@@ -75,7 +97,20 @@ def query_values(parameters, allowed):
 
 def parse_movie_query(parameters):
     values = query_values(
-        parameters, {"q", "genre", "year", "support", "sort", "limit", "offset", "include"}
+        parameters,
+        {
+            "q",
+            "genre",
+            "year",
+            "support",
+            "sort",
+            "limit",
+            "offset",
+            "include",
+            "actor",
+            "director",
+            "decade",
+        },
     )
     projection = values.get("include")
     if projection is not None and projection not in ("availability", "availability-by-support"):
@@ -92,6 +127,7 @@ def parse_movie_query(parameters):
 
     limit, offset = integer("limit", 24, 1, 100), integer("offset", 0, 0, 10000)
     year = integer("year", 1888, 1888, 2100) if "year" in values else None
+    decade = integer("decade", 1880, 1880, 2100) if "decade" in values else None
     try:
         query = MovieQuery(
             query=values.get("q", "").strip().casefold(),
@@ -101,6 +137,9 @@ def parse_movie_query(parameters):
             sort=values.get("sort", "title"),
             limit=limit,
             offset=offset,
+            actor=values.get("actor", "").strip(),
+            director=values.get("director", "").strip().casefold(),
+            decade=decade,
         )
     except ValueError:
         raise ValidationError({"query": "Filtre ou tri invalide."}) from None

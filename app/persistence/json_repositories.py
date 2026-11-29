@@ -457,6 +457,9 @@ class JsonCatalogue(_Repository):
                 (not query.query or query.query in keys["search_key"])
                 and (not query.genre or query.genre in keys["genre_keys"])
                 and (query.year is None or query.year == row["year"])
+                and (query.decade is None or query.decade == row["year"] // 10 * 10)
+                and (not query.actor or query.actor in row["actors"])
+                and (not query.director or query.director == keys["director_key"])
                 and (not query.support or row["id"] in supported)
             ):
                 rows.append(row)

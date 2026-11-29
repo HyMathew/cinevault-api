@@ -77,6 +77,7 @@ def exercise_public_queries(backend, *, observer=None):
     assert listing.status == 200 and listing.body["total"] == 4
     ids = [item["id"] for item in listing.body["movies"]]
     expected = sorted(movies, key=lambda row: (row["title"].casefold(), row["id"]))
+    marker = movies[0]["title"].split(" ", 1)[0]
     assert [identity for identity in ids if identity in {m["id"] for m in movies}] == [
         m["id"] for m in expected
     ]
@@ -87,6 +88,12 @@ def exercise_public_queries(backend, *, observer=None):
         ([("q", movies[2]["actors"][0].removeprefix("A\r"))], {movies[2]["id"]}),
         ([("genre", movies[0]["genres"][1].casefold())], {movies[0]["id"]}),
         ([("support", "vhs"), ("q", movies[0]["title"])], {movies[0]["id"]}),
+        ([("actor", " Début "), ("q", movies[0]["title"])], {movies[0]["id"]}),
+        ([("actor", "Débu"), ("q", movies[0]["title"])], set()),
+        ([("actor", "début"), ("q", movies[0]["title"])], set()),
+        ([("director", movies[0]["director"].upper())], {movies[0]["id"]}),
+        ([("decade", "2020"), ("q", marker)], {movie["id"] for movie in movies}),
+        ([("decade", "2010"), ("year", "2021"), ("q", marker)], set()),
         (
             [("genre", movies[0]["genres"][0].lower()), ("support", "dvd"), ("year", "2021")],
             {movies[0]["id"]},
@@ -404,6 +411,9 @@ class PublicCatalogueServiceTests(unittest.TestCase):
             [("limit", "101")],
             [("offset", "-1")],
             [("year", "1" * 5000)],
+            [("decade", "2021")],
+            [("actor", "a" * 161)],
+            [("director", "d" * 321)],
             [("support", "anything")],
             [("limit", "1"), ("limit", "2")],
             [("include", "unknown")],
