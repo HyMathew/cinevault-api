@@ -228,9 +228,12 @@ def exercise_catalogue_availability(backend, *, observer=None):
         filtered = catalogue.movies([*scoped_query, ("support", "dvd")], timestamp=timestamp).body
         assert {row["id"] for row in filtered["movies"]} == {film, movies[1]["id"]}
         assert filtered["availability_by_support"][film]["dvd"] == dvd
-        assert catalogue.movies(
-            [*scoped_query, ("offset", "4")], timestamp=timestamp
-        ).body["availability_by_support"] == {}
+        assert (
+            catalogue.movies([*scoped_query, ("offset", "4")], timestamp=timestamp).body[
+                "availability_by_support"
+            ]
+            == {}
+        )
         assert backend.query(lambda work: work.revision) == before
 
     assert "availability" not in catalogue.movies(query[:1]).body
@@ -561,7 +564,11 @@ def test_public_http_uses_query_ports_without_legacy_read_or_mutation(tmp_path, 
     movie_id = movies[0]["id"]
     assert qualified.json["availability"][movie_id] == 2
     assert qualified.json["availability_by_support"][movie_id] == {
-        "vhs": 1, "dvd": 1, "blu-ray": 0, "autre": 0, "numerique": 0,
+        "vhs": 1,
+        "dvd": 1,
+        "blu-ray": 0,
+        "autre": 0,
+        "numerique": 0,
     }
     for endpoint in ("/api/v1/movies/" + movies[0]["id"], "/api/v1/copies/" + copies[0]["id"]):
         response = client.get(endpoint)

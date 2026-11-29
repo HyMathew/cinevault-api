@@ -207,7 +207,9 @@ class JsonCirculation(_Repository):
         )
         totals, supports = {}, {}
         for identity in movie_ids:
-            totals[identity], supports[identity] = scoped_availability(free[identity], waiting[identity])
+            totals[identity], supports[identity] = scoped_availability(
+                free[identity], waiting[identity]
+            )
         return totals, supports
 
     def _batches(self, selector, batch_size, *, sequence_order=True):

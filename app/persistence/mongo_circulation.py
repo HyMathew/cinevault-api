@@ -248,7 +248,12 @@ class MongoCirculation(_Repository):
         free = {identity: {} for identity in movie_ids}
         pipeline = [
             *self._free_pipeline(movie_selector),
-            {"$group": {"_id": {"movie": "$movie_id", "support": "$support"}, "count": {"$sum": 1}}},
+            {
+                "$group": {
+                    "_id": {"movie": "$movie_id", "support": "$support"},
+                    "count": {"$sum": 1},
+                }
+            },
         ]
         with self._scope.collection("copies").aggregate(
             pipeline, session=self._scope._session
