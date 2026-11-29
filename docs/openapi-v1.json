@@ -398,7 +398,7 @@
             "description": "Ajoute les nombres publics d'exemplaires empruntables pour les films de la page.",
             "schema": {
               "type": "string",
-              "enum": ["availability"]
+              "enum": ["availability", "availability-by-support"]
             }
           },
           {
@@ -3309,10 +3309,25 @@
           },
           "availability": {
             "type": "object",
-            "description": "Présent uniquement avec include=availability. Un entier par identifiant de film de la page, y compris zéro.",
+            "description": "Présent avec include=availability ou include=availability-by-support. Un entier par identifiant de film de la page, y compris zéro.",
             "additionalProperties": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          "availability_by_support": {
+            "type": "object",
+            "description": "Présent avec include=availability-by-support. Disponibilités par support pour chaque film de la page. La file de réservations est commune aux supports et les nombres ne s’additionnent pas.",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["numerique", "dvd", "blu-ray", "vhs", "autre"],
+              "propertyNames": {
+                "enum": ["numerique", "dvd", "blu-ray", "vhs", "autre"]
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           },
           "copy_summaries": {

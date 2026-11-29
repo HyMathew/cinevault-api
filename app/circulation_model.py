@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from .business_storage import AUDIT_ACTIONS
 from .personal_model import page_values
 from .repository import unique_pairs
-from .validation import ValidationError, is_unicode
+from .validation import SUPPORTS, ValidationError, is_unicode
 
 MANAGERS = ("manager", "admin")
 LOAN_STATUSES = ("pending", "active", "returned", "cancelled")
@@ -17,6 +17,16 @@ RESERVATION_STATUSES = ("waiting", "fulfilled", "cancelled", "expired")
 
 def available_after_reservations(free: int, reserved: int) -> int:
     return max(0, free - reserved)
+
+
+def scoped_availability(
+    free_by_support: dict[str, int], waiting: int
+) -> tuple[int, dict[str, int]]:
+    """One FIFO queue is shared by every support of the same work."""
+    available = available_after_reservations(sum(free_by_support.values()), waiting)
+    return available, {
+        support: min(free_by_support.get(support, 0), available) for support in sorted(SUPPORTS)
+    }
 
 
 @dataclass(frozen=True)

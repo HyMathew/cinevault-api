@@ -10,7 +10,7 @@ from test_circulation_service import NOW, implementation, seed
 
 from app.persistence.json import JsonPersistence
 from app.storage_v2 import V2Store
-from app.validation import ValidationError
+from app.validation import SUPPORTS, ValidationError
 
 
 def service_type():
@@ -185,7 +185,7 @@ def exercise_catalogue_availability(backend, *, observer=None):
     query = [("q", title_prefix), ("include", "availability")]
     backend.run(lambda work: work.catalogue.save_copy({**copies[1], "condition": "damaged"}))
 
-    def check(timestamp, expected):
+    def check(timestamp, expected, *, vhs, dvd=0):
         before = backend.query(lambda work: work.revision)
         if observer is not None:
             observer.clear()
@@ -212,12 +212,31 @@ def exercise_catalogue_availability(backend, *, observer=None):
             observed[film]
             == circulation.availability(target, timestamp=timestamp).body["available"]
         )
+        scoped_query = [("q", title_prefix), ("include", "availability-by-support")]
+        scoped = catalogue.movies(scoped_query, timestamp=timestamp).body
+        assert scoped["availability"] == observed
+        expected_by_support = {
+            film: {"vhs": vhs, "dvd": dvd},
+            movies[1]["id"]: {"dvd": 1},
+            movies[2]["id"]: {},
+            movies[3]["id"]: {},
+        }
+        assert scoped["availability_by_support"] == {
+            identity: {support: counts.get(support, 0) for support in SUPPORTS}
+            for identity, counts in expected_by_support.items()
+        }
+        filtered = catalogue.movies([*scoped_query, ("support", "dvd")], timestamp=timestamp).body
+        assert {row["id"] for row in filtered["movies"]} == {film, movies[1]["id"]}
+        assert filtered["availability_by_support"][film]["dvd"] == dvd
+        assert catalogue.movies(
+            [*scoped_query, ("offset", "4")], timestamp=timestamp
+        ).body["availability_by_support"] == {}
         assert backend.query(lambda work: work.revision) == before
 
     assert "availability" not in catalogue.movies(query[:1]).body
     created = circulation.request_loan(owner, {"movie_id": film}, timestamp=NOW)
     assert created.status == 201
-    check(NOW, 1)  # A pending request does not occupy a copy.
+    check(NOW, 1, vhs=1)  # The only available copy is on a different support from the filter.
     active = circulation.approve(
         admin,
         created.body["id"],
@@ -226,15 +245,18 @@ def exercise_catalogue_availability(backend, *, observer=None):
         timestamp=NOW,
     )
     assert active.status == 200
-    check(NOW, 0)
+    check(NOW, 0, vhs=0)
     waiting = circulation.create_reservation(other, {"movie_id": film}, timestamp=NOW)
     assert waiting.status == 201
     returned = circulation.return_loan(
         admin, active.body["id"], if_match=active.headers["ETag"], timestamp=NOW + 1
     )
     assert returned.status == 200
-    check(waiting.body["expires_at"] - 1, 0)
-    check(waiting.body["expires_at"], 1)
+    check(waiting.body["expires_at"] - 1, 0, vhs=0)
+    backend.run(lambda work: work.catalogue.save_copy(copies[1]))
+    # Both supports can serve the next loan, but only one copy can leave before the reservation.
+    check(waiting.body["expires_at"] - 1, 1, vhs=1, dvd=1)
+    check(waiting.body["expires_at"], 2, vhs=1, dvd=1)
 
     new_title_prefix = "Page " + uuid.uuid4().hex[:12]
     full_page = [
@@ -532,9 +554,18 @@ def test_public_http_uses_query_ports_without_legacy_read_or_mutation(tmp_path, 
     client = app.test_client()
     before = path.read_bytes()
     assert client.get("/api/v1/movies", query_string={"q": "strasse"}).json["total"] == 2
+    qualified = client.get(
+        "/api/v1/movies", query_string={"q": "strasse", "include": "availability-by-support"}
+    )
+    assert qualified.status_code == 200
+    movie_id = movies[0]["id"]
+    assert qualified.json["availability"][movie_id] == 2
+    assert qualified.json["availability_by_support"][movie_id] == {
+        "vhs": 1, "dvd": 1, "blu-ray": 0, "autre": 0, "numerique": 0,
+    }
     for endpoint in ("/api/v1/movies/" + movies[0]["id"], "/api/v1/copies/" + copies[0]["id"]):
         response = client.get(endpoint)
         assert response.status_code == 200 and response.headers["ETag"] == response.json["_etag"]
     assert len(client.get("/api/v1/copies").json["copies"]) == 3
-    assert observed == [200, 200, 200, 200]
+    assert observed == [200, 200, 200, 200, 200]
     assert path.read_bytes() == before

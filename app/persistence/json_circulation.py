@@ -3,7 +3,7 @@
 import copy
 from collections import Counter
 
-from ..circulation_model import CirculationQuery, available_after_reservations
+from ..circulation_model import CirculationQuery, scoped_availability
 from .json_repositories import _identity, _Repository, _timestamp
 
 
@@ -178,6 +178,10 @@ class JsonCirculation(_Repository):
         }
 
     def available_by_movie(self, movie_ids, timestamp):
+        totals, _ = self.availability_by_support(movie_ids, timestamp)
+        return totals
+
+    def availability_by_support(self, movie_ids, timestamp):
         self._scope.check()
         _timestamp(timestamp)
         if type(movie_ids) is not list or len(movie_ids) > 100:
@@ -186,26 +190,25 @@ class JsonCirculation(_Repository):
             _identity(identity)
         identities = set(movie_ids)
         if not identities:
-            return {}
+            return {}, {}
         occupied = {
             row["copy_id"]
             for row in self._scope.rows("loans")
             if row["movie_id"] in identities and row["status"] == "active"
         }
-        free = Counter(
-            row["movie_id"]
-            for row in self._scope.rows("copies")
-            if row["movie_id"] in identities and _free_copy(row, occupied)
-        )
+        free = {identity: Counter() for identity in identities}
+        for row in self._scope.rows("copies"):
+            if row["movie_id"] in identities and _free_copy(row, occupied):
+                free[row["movie_id"]][row["support"]] += 1
         waiting = Counter(
             row["movie_id"]
             for row in self._scope.rows("reservations")
             if row["movie_id"] in identities and _waiting_at(row, timestamp)
         )
-        return {
-            identity: available_after_reservations(free[identity], waiting[identity])
-            for identity in movie_ids
-        }
+        totals, supports = {}, {}
+        for identity in movie_ids:
+            totals[identity], supports[identity] = scoped_availability(free[identity], waiting[identity])
+        return totals, supports
 
     def _batches(self, selector, batch_size, *, sequence_order=True):
         self._scope.check()

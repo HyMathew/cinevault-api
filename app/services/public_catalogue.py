@@ -21,7 +21,7 @@ class PublicCatalogueService:
         self._persistence = persistence
 
     def movies(self, parameters, *, timestamp=None):
-        query, include_availability = parse_movie_query(parameters)
+        query, projection = parse_movie_query(parameters)
 
         def read(work):
             movies, total = work.catalogue.search_movies(query)
@@ -33,7 +33,11 @@ class PublicCatalogueService:
                 "offset": query.offset,
                 "copy_summaries": work.catalogue.copy_summaries(identities),
             }
-            if include_availability:
+            if projection == "availability-by-support":
+                body["availability"], body["availability_by_support"] = (
+                    work.circulation.availability_by_support(identities, timestamp)
+                )
+            elif projection == "availability":
                 body["availability"] = work.circulation.available_by_movie(identities, timestamp)
             return ServiceResult(200, body=body)
 

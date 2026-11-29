@@ -77,8 +77,8 @@ def parse_movie_query(parameters):
     values = query_values(
         parameters, {"q", "genre", "year", "support", "sort", "limit", "offset", "include"}
     )
-    include_availability = "include" in values
-    if include_availability and values["include"] != "availability":
+    projection = values.get("include")
+    if projection is not None and projection not in ("availability", "availability-by-support"):
         raise ValidationError({"include": "Projection inconnue."})
 
     def integer(name, default, lower, upper):
@@ -104,4 +104,4 @@ def parse_movie_query(parameters):
         )
     except ValueError:
         raise ValidationError({"query": "Filtre ou tri invalide."}) from None
-    return query, include_availability
+    return query, projection

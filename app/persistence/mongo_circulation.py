@@ -4,7 +4,7 @@ from itertools import islice
 
 from bson import Int64
 
-from ..circulation_model import CirculationQuery, available_after_reservations
+from ..circulation_model import CirculationQuery, scoped_availability
 from .mongo_model import decode_record, encode_record
 from .mongo_repositories import _identity, _Repository, _timestamp
 
@@ -232,6 +232,10 @@ class MongoCirculation(_Repository):
             return {row["_id"]: int(row["count"]) for row in cursor}
 
     def available_by_movie(self, movie_ids, timestamp):
+        totals, _ = self.availability_by_support(movie_ids, timestamp)
+        return totals
+
+    def availability_by_support(self, movie_ids, timestamp):
         self._scope.check()
         _timestamp(timestamp)
         if type(movie_ids) is not list or len(movie_ids) > 100:
@@ -239,16 +243,27 @@ class MongoCirculation(_Repository):
         for identity in movie_ids:
             _identity(identity)
         if not movie_ids:
-            return {}
+            return {}, {}
         movie_selector = {"$in": movie_ids}
-        free = self._counts_by_movie("copies", self._free_pipeline(movie_selector))
+        free = {identity: {} for identity in movie_ids}
+        pipeline = [
+            *self._free_pipeline(movie_selector),
+            {"$group": {"_id": {"movie": "$movie_id", "support": "$support"}, "count": {"$sum": 1}}},
+        ]
+        with self._scope.collection("copies").aggregate(
+            pipeline, session=self._scope._session
+        ) as cursor:
+            for row in cursor:
+                free[row["_id"]["movie"]][row["_id"]["support"]] = int(row["count"])
         waiting = self._counts_by_movie(
             "reservations", [{"$match": _waiting_selector(movie_selector, timestamp)}]
         )
-        return {
-            identity: available_after_reservations(free.get(identity, 0), waiting.get(identity, 0))
-            for identity in movie_ids
-        }
+        totals, supports = {}, {}
+        for identity in movie_ids:
+            totals[identity], supports[identity] = scoped_availability(
+                free[identity], waiting.get(identity, 0)
+            )
+        return totals, supports
 
     def _batches(self, selector, batch_size):
         self._scope.check()
