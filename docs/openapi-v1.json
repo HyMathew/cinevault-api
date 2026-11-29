@@ -6,6 +6,213 @@
     "description": "Contrat Enterprise : comptes, catalogue, exemplaires, collections privées, prêts, réservations, transfert, statistiques, recommandations et métadonnées opt-in. Le mode Enterprise doit être explicitement activé."
   },
   "paths": {
+    "/api/v1/inventory/lookup": {
+      "get": {
+        "operationId": "identifyInventory",
+        "summary": "Consultation de l'inventaire physique, gestionnaire ou administrateur",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 51
+            },
+            "description": "UUID de copie, QR CINEVAULT:COPY:<UUID> ou EAN-13 d'edition."
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Stored_id"
+            },
+            "description": "Curseur d'oeuvre fourni par la reponse precedente, uniquement pour l'EAN."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Copie et circulation, ou correspondances d'edition",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "copy",
+                        "movie",
+                        "edition",
+                        "state",
+                        "active_loan_id",
+                        "work_waiting",
+                        "work_available"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "copy"
+                        },
+                        "copy": {
+                          "$ref": "#/components/schemas/Copy"
+                        },
+                        "movie": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "title",
+                            "year"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "$ref": "#/components/schemas/Stored_id"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "year": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "edition": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/PhysicalEdition"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "state": {
+                          "enum": [
+                            "on_shelf",
+                            "on_loan",
+                            "damaged"
+                          ]
+                        },
+                        "active_loan_id": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Stored_id"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "work_waiting": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "work_available": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "matches",
+                        "next_after"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "const": "edition"
+                        },
+                        "matches": {
+                          "type": "array",
+                          "maxItems": 400,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "movie",
+                              "edition"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "movie": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "year"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "$ref": "#/components/schemas/Stored_id"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "year": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                }
+                              },
+                              "edition": {
+                                "$ref": "#/components/schemas/PhysicalEdition"
+                              }
+                            }
+                          }
+                        },
+                        "next_after": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Stored_id"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "operationId": "register",

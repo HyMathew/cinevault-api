@@ -7,6 +7,7 @@ from .validation import is_unicode
 
 EDITION_SUPPORTS = ("dvd", "blu-ray", "vhs", "autre")
 MAX_EDITIONS = 40
+EAN_PAGE_SIZE = 10
 EDITION_REQUIRED = {"id", "label", "support"}
 EDITION_OPTIONAL = {"publisher", "publication_year", "ean"}
 
@@ -27,7 +28,7 @@ def _edition_text(value):
     )
 
 
-def _ean_13(value):
+def valid_ean(value):
     if not isinstance(value, str) or re.fullmatch(r"[0-9]{13}", value) is None:
         return False
     return sum(int(digit) * (1 if i % 2 == 0 else 3) for i, digit in enumerate(value)) % 10 == 0
@@ -55,7 +56,7 @@ def valid_editions(items):
             or not 1888 <= edition["publication_year"] <= 2100
         ):
             return False
-        if "ean" in edition and not _ean_13(edition["ean"]):
+        if "ean" in edition and not valid_ean(edition["ean"]):
             return False
         identifiers.add(edition["id"])
     return True

@@ -151,3 +151,7 @@ Après l’opération, contrôler la forme complète avec inspect-mongo et véri
 la cohérence de l’instantané avant de reprendre les écritures. Pour un retour à
 une version du logiciel antérieure aux éditions, restaurer l’instantané dans
 une base séparée et réconcilier les changements intervenus depuis sa création.
+
+La recherche EAN utilise l’index non unique movie_edition_ean. Sur une base
+déjà provisionnée, la commande de maintenance provision complète cet index
+après la mise à niveau des validateurs. L’application n’exécute aucun DDL.

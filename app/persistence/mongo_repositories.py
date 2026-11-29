@@ -12,6 +12,7 @@ from pymongo.errors import BulkWriteError, DuplicateKeyError, OperationFailure
 from ..auth_storage import SESSION_CAPACITY, USERNAME
 from ..business_storage import BUSINESS_CAPACITIES
 from ..catalogue_query import RELATED_MOVIE_LIMIT, MovieQuery
+from ..edition_model import EAN_PAGE_SIZE, valid_ean
 from ..personal_model import AUDIT_KEEP, PersonalQuery
 from ..storage_v2 import _valid_uuid, empty_document, validate_document
 from .contracts import Record
@@ -775,6 +776,22 @@ class MongoCatalogue(_Repository):
             return []
         with self._scope.collection("movies").find(
             {"_id": {"$in": identities}}, session=self._scope._session
+        ) as cursor:
+            return [decode_record("movies", row) for row in cursor]
+
+    def movies_by_ean(self, ean: str, after: str | None) -> list[Record]:
+        self._scope.check()
+        if not valid_ean(ean):
+            raise ValueError("A canonical EAN-13 is required")
+        selector = {"editions.ean": ean}
+        if after is not None:
+            _identity(after)
+            selector["_id"] = {"$gt": after}
+        with self._scope.collection("movies").find(
+            selector,
+            sort=[("_id", 1)],
+            limit=EAN_PAGE_SIZE + 1,
+            session=self._scope._session,
         ) as cursor:
             return [decode_record("movies", row) for row in cursor]
 

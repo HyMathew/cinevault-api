@@ -287,6 +287,7 @@ def collection_indexes():
         index("movie_title_order", ["title_key", "_id"]),
         index("movie_year_order", ["year", "_id"]),
         index("movie_natural_key", ["year", "title_key", "director_key"]),
+        index("movie_edition_ean", ["editions.ean", "_id"]),
     ]
     result["collection_entries"] = [
         index("owner_entry_unique", ["owner_id", "movie_id", "kind", "list_name_key"], unique=True),

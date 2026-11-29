@@ -90,11 +90,18 @@ class JsonCirculation(_Repository):
         )
 
     def active_for_copy(self, copy_id):
+        return self.active_loan_id(copy_id) is not None
+
+    def active_loan_id(self, copy_id):
         self._scope.check()
         _identity(copy_id)
-        return any(
-            row["copy_id"] == copy_id and row["status"] == "active"
-            for row in self._scope.rows("loans")
+        return next(
+            (
+                row["id"]
+                for row in self._scope.rows("loans")
+                if row["copy_id"] == copy_id and row["status"] == "active"
+            ),
+            None,
         )
 
     def count_waiting_for_user(self, user_id):

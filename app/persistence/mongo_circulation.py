@@ -107,12 +107,13 @@ class MongoCirculation(_Repository):
         )
 
     def active_for_copy(self, copy_id):
+        return self.active_loan_id(copy_id) is not None
+
+    def active_loan_id(self, copy_id):
         self._scope.check()
         _identity(copy_id)
-        return (
-            self._scope.find("loans", {"copy_id": copy_id, "status": "active"}, {"_id": 1})
-            is not None
-        )
+        record = self._scope.find("loans", {"copy_id": copy_id, "status": "active"}, {"_id": 1})
+        return record["_id"] if record is not None else None
 
     def count_waiting_for_user(self, user_id):
         self._scope.check()

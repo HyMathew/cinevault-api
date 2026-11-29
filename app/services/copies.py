@@ -3,7 +3,9 @@
 import copy
 import uuid
 
-from ..edition_model import edition_supports, matches_edition
+from ..catalogue_query import query_values
+from ..circulation_model import available_after_reservations
+from ..edition_model import EAN_PAGE_SIZE, edition_supports, matches_edition, valid_ean
 from ..receipt_storage import digest
 from ..validation import ValidationError, is_unicode
 from .authentication import authenticated, authenticated_query
@@ -11,6 +13,65 @@ from .catalogue import canonical_identity, missing, version_problem
 from .catalogue_model import copy_data, etag, resource
 from .receipts import RECEIPT_CAPACITY, RECEIPT_TTL, cached_problem, key_digest
 from .results import ServiceResult, failure
+
+COPY_CODE_PREFIX = "CINEVAULT:COPY:"
+
+
+def catalogue_title(movie):
+    return {key: movie[key] for key in ("id", "title", "year")}
+
+
+def lookup_edition(work, ean, after):
+    films = work.catalogue.movies_by_ean(ean, after)
+    rows = films[:EAN_PAGE_SIZE]
+    return ServiceResult(
+        200,
+        body={
+            "kind": "edition",
+            "matches": [
+                {"movie": catalogue_title(movie), "edition": edition}
+                for movie in rows
+                for edition in movie["editions"]
+                if edition.get("ean") == ean
+            ],
+            "next_after": rows[-1]["id"] if len(films) > EAN_PAGE_SIZE else None,
+        },
+    )
+
+
+def lookup_copy(work, identity, timestamp):
+    item = work.catalogue.copy(identity)
+    if item is None:
+        return missing()
+    movie_id = item["movie_id"]
+    movie = work.catalogue.movie(movie_id)
+    edition = next(
+        (
+            edition
+            for edition in movie.get("editions", ())
+            if edition["id"] == item.get("edition_id")
+        ),
+        None,
+    )
+    active_loan_id = work.circulation.active_loan_id(identity)
+    waiting = work.circulation.queue_facts(movie_id, timestamp)["total"]
+    free = work.circulation.inventory_counts(movie_id)["free"]
+    state = (
+        "on_loan" if active_loan_id else "damaged" if item["condition"] == "damaged" else "on_shelf"
+    )
+    return ServiceResult(
+        200,
+        body={
+            "kind": "copy",
+            "copy": resource(item),
+            "movie": catalogue_title(movie),
+            "edition": edition,
+            "state": state,
+            "active_loan_id": active_loan_id,
+            "work_waiting": waiting,
+            "work_available": available_after_reservations(free, waiting),
+        },
+    )
 
 
 class CopyService:
@@ -44,6 +105,26 @@ class CopyService:
             return ServiceResult(204)
 
         return self._manage(token, timestamp, authorize, read_only=True)
+
+    def lookup(self, token, parameters, *, timestamp):
+        def lookup(work, user):
+            values = query_values(parameters, {"code", "after"})
+            code = values.get("code", "")
+            after = values.get("after")
+            if not code.isascii() or not 1 <= len(code) <= len(COPY_CODE_PREFIX) + 36:
+                raise ValidationError(
+                    {"code": "Saisissez un identifiant de copie ou un EAN-13 valide."}
+                )
+            if valid_ean(code) and (after is None or canonical_identity(after)):
+                return lookup_edition(work, code, after)
+            identity = code.upper().removeprefix(COPY_CODE_PREFIX).lower()
+            if after is None and canonical_identity(identity):
+                return lookup_copy(work, identity, timestamp)
+            raise ValidationError(
+                {"code": "Saisissez un identifiant de copie ou un EAN-13 valide."}
+            )
+
+        return self._manage(token, timestamp, lookup, read_only=True)
 
     def create(self, token, data, *, key=None, timestamp):
         data = copy.deepcopy(data)

@@ -128,6 +128,17 @@ def list_copies():
     )
 
 
+@bp.get("/inventory/lookup")
+def inventory_lookup():
+    return run_service(
+        lambda: copy_service().lookup(
+            bearer(),
+            list(request.args.items(multi=True)),
+            timestamp=now(),
+        )
+    )
+
+
 @bp.get("/copies/<copy_id>")
 def get_copy(copy_id):
     return run_service(lambda: public_catalogue_service().copy(copy_id))

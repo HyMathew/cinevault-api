@@ -8,6 +8,7 @@ from threading import get_ident
 
 from ..auth_storage import USERNAME
 from ..catalogue_query import RELATED_MOVIE_LIMIT, MovieQuery, movie_identity_key, movie_keys
+from ..edition_model import EAN_PAGE_SIZE, valid_ean
 from ..personal_model import AUDIT_KEEP, PersonalQuery
 from ..storage_v2 import COLLECTIONS, _valid_uuid
 from .contracts import Record
@@ -430,6 +431,20 @@ class JsonCatalogue(_Repository):
             _identity(identity)
         selected = set(identities)
         return copy.deepcopy([row for row in self._scope.rows("movies") if row["id"] in selected])
+
+    def movies_by_ean(self, ean: str, after: str | None) -> list[Record]:
+        self._scope.check()
+        if not valid_ean(ean):
+            raise ValueError("A canonical EAN-13 is required")
+        if after is not None:
+            _identity(after)
+        matched = (
+            movie
+            for movie in self._scope.rows("movies")
+            if (after is None or movie["id"] > after)
+            and any(item.get("ean") == ean for item in movie.get("editions", ()))
+        )
+        return copy.deepcopy(nsmallest(EAN_PAGE_SIZE + 1, matched, key=lambda row: row["id"]))
 
     def copies(self, movie_id: str | None = None) -> list[Record]:
         self._scope.check()
