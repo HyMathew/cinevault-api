@@ -99,12 +99,22 @@
                     "good",
                     "damaged"
                   ]
+                },
+                "edition_id": {
+                  "$ref": "#/$defs/id"
                 }
               }
             }
           },
           "external_source": {
             "$ref": "#/$defs/external_source"
+          },
+          "editions": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "$ref": "#/$defs/edition"
+            }
           }
         }
       }
@@ -152,6 +162,49 @@
           }
         }
       ]
+    },
+    "edition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "support"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "support": {
+          "enum": [
+            "dvd",
+            "blu-ray",
+            "vhs",
+            "autre"
+          ]
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "publication_year": {
+          "type": "integer",
+          "minimum": 1888,
+          "maximum": 2100
+        },
+        "ean": {
+          "type": "string",
+          "pattern": "^[0-9]{13}$"
+        }
+      }
     }
   }
 }

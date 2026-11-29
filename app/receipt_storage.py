@@ -143,18 +143,17 @@ def validate_receipts(document, ids, valid_uuid):
             ids.add(record["id"])
             keys.add(key)
             continue
-        if not isinstance(response, dict) or set(response) != {
-            "id",
-            "movie_id",
-            "support",
-            "location",
-            "condition",
-            "_etag",
-        }:
+        copy_fields = {"id", "movie_id", "support", "location", "condition", "_etag"}
+        if (
+            not isinstance(response, dict)
+            or not copy_fields.issubset(response)
+            or set(response) - copy_fields - {"edition_id"}
+        ):
             raise ValueError("Invalid cached response")
         if (
             not valid_uuid(response["id"])
             or not valid_uuid(response["movie_id"])
+            or ("edition_id" in response and not valid_uuid(response["edition_id"]))
             or response["support"] not in SUPPORTS
             or response["condition"] not in ("unknown", "good", "damaged")
         ):

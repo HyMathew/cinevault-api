@@ -41,6 +41,37 @@ def test_import_export_permissions_and_no_private_data(enterprise):
     assert client.get("/api/v1/catalogue/export", headers=member).status_code == 403
 
 
+def test_catalogue_export_round_trips_edition_membership(enterprise):
+    from app.catalogue_transfer import normalize, parse_csv
+
+    client, _path, manager, _member = context(enterprise)
+    first, second = "20000000-0000-4000-8000-000000000010", "20000000-0000-4000-8000-000000000011"
+    editions = [
+        {"id": first, "label": "Anthologie", "support": "dvd", "ean": "4006381333931"},
+        {"id": second, "label": "Première édition", "support": "dvd"},
+    ]
+    data = batch()
+    source = data["content"]["movies"][0]
+    physical = {**COPY, "support": "dvd"}
+    source.update(editions=editions, copies=[{**physical, "edition_id": second}, physical])
+    route = "/api/v1/catalogue/import"
+    created = client.post(route, headers={**manager, "Idempotency-Key": KEY}, json=data)
+    assert created.status_code == 200
+    for carrier in ("json", "csv"):
+        response = client.get(f"/api/v1/catalogue/export?format={carrier}", headers=manager)
+        assert response.status_code == 200
+        content = response.json["content"]
+        movie = normalize(parse_csv(content) if carrier == "csv" else content)[0]
+        assert movie["editions"] == editions
+        assert sorted(item.get("edition_id", "") for item in movie["copies"]) == ["", second]
+        replay = client.post(
+            route,
+            headers={**manager, "Idempotency-Key": KEY + carrier},
+            json={"format": carrier, "content": content, "duplicate_policy": "append_copies"},
+        )
+        assert replay.status_code == 200 and replay.json["skipped_copies"] == 2
+
+
 def test_invalid_import_is_atomic_and_audited(enterprise):
     from app.storage_v2 import V2Store
 

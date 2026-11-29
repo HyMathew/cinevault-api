@@ -12,6 +12,7 @@ import portalocker
 
 from .auth_storage import validate_auth
 from .business_storage import validate_business
+from .edition_model import edition_supports, matches_edition, valid_editions
 from .metadata_model import valid_source
 from .receipt_storage import validate_receipts
 from .repository import unique_pairs
@@ -58,20 +59,25 @@ def validate_document(data):
             raise ValueError("Invalid collection")
     ids = set()
     movie_ids = set()
+    editions_by_movie = {}
     for movie in data["movies"]:
         required = {"id", "title", "year", "director", "actors", "synopsis", "genres"}
         if (
             not isinstance(movie, dict)
             or not required.issubset(movie)
-            or set(movie) - required - {"external_source"}
+            or set(movie) - required - {"external_source", "editions"}
         ):
             raise ValueError("Invalid movie fields")
         if "external_source" in movie and not valid_source(movie["external_source"]):
             raise ValueError("Invalid external source")
+        editions = movie.get("editions", [])
+        if not valid_editions(editions):
+            raise ValueError("Invalid editions")
         if not _valid_uuid(movie["id"]) or movie["id"] in ids:
             raise ValueError("Invalid or duplicate id")
         ids.add(movie["id"])
         movie_ids.add(movie["id"])
+        editions_by_movie[movie["id"]] = edition_supports(editions)
         legacy = {
             "titre": movie["title"],
             "annee": movie["year"],
@@ -100,13 +106,12 @@ def validate_document(data):
         ):
             raise ValueError("Invalid genres")
     for copy in data["copies"]:
-        if not isinstance(copy, dict) or set(copy) != {
-            "id",
-            "movie_id",
-            "support",
-            "location",
-            "condition",
-        }:
+        fields = {"id", "movie_id", "support", "location", "condition"}
+        if (
+            not isinstance(copy, dict)
+            or not fields.issubset(copy)
+            or set(copy) - fields - {"edition_id"}
+        ):
             raise ValueError("Invalid copy fields")
         if (
             not _valid_uuid(copy["id"])
@@ -120,6 +125,11 @@ def validate_document(data):
             "condition"
         ] not in ("unknown", "good", "damaged"):
             raise ValueError("Invalid copy enum")
+        if "edition_id" in copy and (
+            not _valid_uuid(copy["edition_id"])
+            or not matches_edition(editions_by_movie[copy["movie_id"]], copy)
+        ):
+            raise ValueError("Invalid copy edition reference")
         if (
             not isinstance(copy["location"], str)
             or not is_unicode(copy["location"])

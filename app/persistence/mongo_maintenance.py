@@ -8,6 +8,11 @@ from pymongo.errors import CollectionInvalid, DuplicateKeyError, OperationFailur
 from ..storage_v2 import COLLECTIONS
 from .mongo_model import INT64_MAX, collection_indexes, collection_schemas
 
+EDITION_VALIDATOR_FIELDS = {
+    "movies": ("properties", "editions"),
+    "copies": ("properties", "edition_id"),
+}
+
 
 def auxiliary_schemas():
     identity = copy.deepcopy(collection_schemas()["users"]["properties"]["_id"])
@@ -64,6 +69,58 @@ def _check_indexes(existing, required):
             or "collation" in previous
         ):
             raise ValueError("Existing MongoDB index requires an explicit migration")
+
+
+def edition_validator_pairs():
+    """Prior and expanded schemas for the three collection validators that gain fields."""
+    schemas = collection_schemas()
+    changes = []
+    for name, path in EDITION_VALIDATOR_FIELDS.items():
+        new = schemas[name]
+        previous = copy.deepcopy(new)
+        del previous[path[0]][path[1]]
+        changes.append((name, previous, new))
+    new = schemas["idempotency_records"]
+    previous = copy.deepcopy(new)
+    responses = [option["properties"]["response"] for option in previous["oneOf"]]
+    matches = [response for response in responses if "edition_id" in response.get("properties", {})]
+    if len(matches) != 1:
+        raise ValueError("Expected one copy receipt validator")
+    del matches[0]["properties"]["edition_id"]
+    return [*changes, ("idempotency_records", previous, new)]
+
+
+def expand_edition_validators(database):
+    """Expand validators on a backed-up candidate with writers stopped.
+
+    Check the three original specifications before changing one. A retry can
+    resume from any combination of the original and expanded specifications.
+    """
+    pending = []
+    collection_names = set(database.list_collection_names())
+    for name, previous, new in edition_validator_pairs():
+        if name not in collection_names:
+            raise ValueError("MongoDB collection is missing")
+        options = database[name].options()
+        if options.get("validator") == {"$jsonSchema": new}:
+            _check_options(options, new)
+        else:
+            _check_options(options, previous)
+            pending.append((name, new))
+    for name, new in pending:
+        database.command(
+            "collMod",
+            name,
+            validator={"$jsonSchema": new},
+            validationLevel="strict",
+            validationAction="error",
+        )
+    for name, _previous, new in edition_validator_pairs():
+        _check_options(database[name].options(), new)
+    return {
+        "status": "expanded" if pending else "already_expanded",
+        "collections": [name for name, _ in pending],
+    }
 
 
 def provision(database):

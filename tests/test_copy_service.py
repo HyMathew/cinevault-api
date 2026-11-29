@@ -5,7 +5,9 @@ import importlib.util
 import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 from app.persistence.json import JsonPersistence
 from app.storage_v2 import V2Store
@@ -102,6 +104,159 @@ def exercise_copy_commands(backend):
     return {"copy_service": "passed", "replay_after_deletion": True, "expiry_and_detachment": True}
 
 
+def exercise_edition_references(backend):
+    from app.services.catalogue import CatalogueService
+    from app.services.catalogue_model import etag
+    from app.services.public_catalogue import PublicCatalogueService
+
+    actors, movie = seed(backend)
+    token = actors["manager"][1]
+    catalogue = CatalogueService(backend)
+    copies = service_type()(backend)
+    public = PublicCatalogueService(backend)
+    film_id = movie["id"]
+    fields = {key: value for key, value in movie.items() if key != "id"}
+    first = {
+        "id": str(uuid.uuid4()),
+        "label": "Intégrale restaurée",
+        "support": "dvd",
+        "publisher": "Éditeur de démonstration",
+        "publication_year": 2003,
+        "ean": "4006381333931",
+    }
+    second = {"id": str(uuid.uuid4()), "label": "Dossier d’archives", "support": "dvd"}
+    editions = [first, second]
+    saved = catalogue.replace(
+        token, film_id, {**fields, "editions": editions}, if_match=etag(movie), timestamp=NOW
+    )
+    assert saved.status == 200 and saved.body["editions"] == editions
+    edited = catalogue.replace(
+        token,
+        film_id,
+        {**fields, "title": "Échos du soir"},
+        if_match=saved.body["_etag"],
+        timestamp=NOW,
+    )
+    assert edited.status == 200 and edited.body["editions"] == editions
+
+    original = {"movie_id": film_id, **ATTRIBUTES}
+    attached = copies.create(token, {**original, "edition_id": first["id"]}, key=KEY, timestamp=NOW)
+    other = copies.create(token, {**original, "edition_id": second["id"]}, timestamp=NOW)
+    legacy = copies.create(token, original, timestamp=NOW)
+    assert attached.status == other.status == legacy.status == 201
+    replay = copies.create(token, {**original, "edition_id": first["id"]}, key=KEY, timestamp=NOW)
+    assert replay.body == attached.body and replay.headers["Idempotency-Replayed"] == "true"
+    assert "edition_id" not in public.copy(legacy.body["id"]).body
+    assert public.movie(film_id).body["editions"] == editions
+    listed = public.copies([("movie_id", film_id)]).body["copies"]
+    assert {entry["id"]: entry.get("edition_id") for entry in listed} == {
+        attached.body["id"]: first["id"],
+        other.body["id"]: second["id"],
+        legacy.body["id"]: None,
+    }
+
+    copy_id = attached.body["id"]
+    saved_copy = copies.replace(
+        token,
+        copy_id,
+        {**ATTRIBUTES, "location": "Étagère B"},
+        if_match=attached.body["_etag"],
+        timestamp=NOW,
+    )
+    assert saved_copy.status == 200 and saved_copy.body["edition_id"] == first["id"]
+    bad_support = copies.replace(
+        token,
+        copy_id,
+        {**ATTRIBUTES, "support": "blu-ray"},
+        if_match=saved_copy.body["_etag"],
+        timestamp=NOW,
+    )
+    assert bad_support.status == 422
+    assert public.copy(copy_id).body == saved_copy.body
+    assert (
+        copies.create(token, {**original, "edition_id": str(uuid.uuid4())}, timestamp=NOW).status
+        == 422
+    )
+    refused = catalogue.replace(
+        token,
+        film_id,
+        {**fields, "editions": [second]},
+        if_match=edited.body["_etag"],
+        timestamp=NOW,
+    )
+    assert refused.status == 409
+    assert public.movie(film_id).body["editions"] == editions
+
+    detached = copies.replace(
+        token,
+        copy_id,
+        {**ATTRIBUTES, "edition_id": None},
+        if_match=saved_copy.body["_etag"],
+        timestamp=NOW,
+    )
+    assert detached.status == 200 and "edition_id" not in detached.body
+    removed = catalogue.replace(
+        token,
+        film_id,
+        {**fields, "editions": [second]},
+        if_match=edited.body["_etag"],
+        timestamp=NOW,
+    )
+    assert removed.status == 200 and public.movie(film_id).body["editions"] == [second]
+    return {"edition_references": "passed", "same_support": True, "legacy_compatible": True}
+
+
+def exercise_edition_race(backend):
+    from app.services.catalogue import CatalogueService
+    from app.services.catalogue_model import etag
+    from app.services.public_catalogue import PublicCatalogueService
+
+    actors, movie = seed(backend)
+    token = actors["manager"][1]
+    catalogue = CatalogueService(backend)
+    copies = service_type()(backend)
+    fields = {key: value for key, value in movie.items() if key != "id"}
+    film_id = movie["id"]
+    edition_id = str(uuid.uuid4())
+    edition = {"id": edition_id, "label": "Édition de référence", "support": "dvd"}
+    saved = catalogue.replace(
+        token, film_id, {**fields, "editions": [edition]}, if_match=etag(movie), timestamp=NOW
+    )
+    assert saved.status == 200
+    barrier = Barrier(2, timeout=5)
+
+    def remove():
+        barrier.wait()
+        return catalogue.replace(
+            token,
+            film_id,
+            {**fields, "editions": []},
+            if_match=saved.body["_etag"],
+            timestamp=NOW,
+        ).status
+
+    def attach():
+        barrier.wait()
+        return copies.create(
+            token,
+            {"movie_id": film_id, **ATTRIBUTES, "edition_id": edition_id},
+            timestamp=NOW,
+        ).status
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.submit(remove), pool.submit(attach)
+        outcome = (first.result(timeout=20), second.result(timeout=20))
+    assert outcome in {(200, 422), (409, 201)}
+    public = PublicCatalogueService(backend)
+    surviving = public.movie(film_id).body["editions"]
+    linked = public.copies([("movie_id", film_id)]).body["copies"]
+    if outcome == (200, 422):
+        assert surviving == linked == []
+    else:
+        assert surviving == [edition] and [copy["edition_id"] for copy in linked] == [edition_id]
+    return {"remove_status": outcome[0], "attach_status": outcome[1]}
+
+
 class CopyServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -112,6 +267,12 @@ class CopyServiceTests(unittest.TestCase):
 
     def test_shared_copy_and_receipt_contract_on_real_json(self):
         self.assertEqual(exercise_copy_commands(self.backend)["copy_service"], "passed")
+
+    def test_shared_edition_reference_contract_on_real_json(self):
+        self.assertEqual(exercise_edition_references(self.backend)["edition_references"], "passed")
+
+    def test_a_concurrent_attachment_never_outlives_its_edition(self):
+        self.assertIn(exercise_edition_race(self.backend)["remove_status"], (200, 409))
 
     def test_future_receipt_and_cross_operation_conflict_precede_movie_lookup(self):
         from app.receipt_storage import digest

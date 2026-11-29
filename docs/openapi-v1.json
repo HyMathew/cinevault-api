@@ -1011,7 +1011,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CopyInput"
+                "$ref": "#/components/schemas/CopyReplace"
               }
             }
           }
@@ -2938,6 +2938,13 @@
           },
           "external_source": {
             "$ref": "#/components/schemas/ExternalSource"
+          },
+          "editions": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "$ref": "#/components/schemas/PhysicalEdition"
+            }
           }
         }
       },
@@ -2977,6 +2984,9 @@
               "good",
               "damaged"
             ]
+          },
+          "edition_id": {
+            "$ref": "#/components/schemas/Stored_id"
           }
         }
       },
@@ -3057,6 +3067,13 @@
           },
           "external_source": {
             "$ref": "#/components/schemas/ExternalSource"
+          },
+          "editions": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "$ref": "#/components/schemas/PhysicalEdition"
+            }
           }
         }
       },
@@ -3101,6 +3118,9 @@
           "_etag": {
             "type": "string",
             "pattern": "^\"[0-9a-f]{64}\"$"
+          },
+          "edition_id": {
+            "$ref": "#/components/schemas/Stored_id"
           }
         }
       },
@@ -3162,6 +3182,14 @@
               }
             ],
             "description": "QID sélectionné ; provenance relue côté serveur hors verrou métier. null retire l’association ; omission conserve celle existante en modification."
+          },
+          "editions": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "$ref": "#/components/schemas/PhysicalEdition"
+            },
+            "description": "Omission: liste conservée. Une édition référencée conserve son identifiant et son support."
           }
         }
       },
@@ -3257,6 +3285,13 @@
               }
             ],
             "description": "QID sélectionné ; provenance relue côté serveur hors verrou métier. null retire l’association ; omission conserve celle existante en modification."
+          },
+          "editions": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "$ref": "#/components/schemas/PhysicalEdition"
+            }
           }
         }
       },
@@ -3292,6 +3327,16 @@
           },
           "movie_id": {
             "$ref": "#/components/schemas/Stored_id"
+          },
+          "edition_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stored_id"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -4764,12 +4809,22 @@
                           "good",
                           "damaged"
                         ]
+                      },
+                      "edition_id": {
+                        "$ref": "#/components/schemas/Stored_id"
                       }
                     }
                   }
                 },
                 "external_source": {
                   "$ref": "#/components/schemas/ExternalSource"
+                },
+                "editions": {
+                  "type": "array",
+                  "maxItems": 40,
+                  "items": {
+                    "$ref": "#/components/schemas/PhysicalEdition"
+                  }
                 }
               }
             }
@@ -5599,6 +5654,92 @@
         "required": [
           "posters"
         ]
+      },
+      "PhysicalEdition": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "support"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Stored_id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "support": {
+            "enum": [
+              "dvd",
+              "blu-ray",
+              "vhs",
+              "autre"
+            ]
+          },
+          "publisher": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "publication_year": {
+            "type": "integer",
+            "minimum": 1888,
+            "maximum": 2100
+          },
+          "ean": {
+            "type": "string",
+            "pattern": "^[0-9]{13}$",
+            "description": "EAN-13, chiffre de contrôle validé par le serveur."
+          }
+        }
+      },
+      "CopyReplace": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "support",
+          "location",
+          "condition"
+        ],
+        "properties": {
+          "support": {
+            "enum": [
+              "numerique",
+              "dvd",
+              "blu-ray",
+              "vhs",
+              "autre"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "condition": {
+            "enum": [
+              "unknown",
+              "good",
+              "damaged"
+            ]
+          },
+          "edition_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Stored_id"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omission: rattachement conservé. null: rattachement retiré. Le support doit correspondre à l’édition de la même œuvre."
+          }
+        }
       }
     },
     "responses": {

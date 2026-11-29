@@ -130,3 +130,24 @@ a retrouvé les vues, sessions et reçus. Les octets de la source et de sa copie
 sont identiques à la fin. Le réplica, les volumes et les répertoires temporaires
 ont été retirés. Le réseau de cette sonde ne comporte qu'une boucle locale.
 [Reçu natif P5 et C5](evidence/mongodb-p5-operator-native-20261120.json).
+
+## Mettre à niveau les validateurs des éditions physiques
+
+Créer et vérifier un instantané de la base candidate avant la mise à niveau.
+Isoler la base et arrêter ses écrivains et tâches DDL. Utiliser une identité
+de maintenance autorisée pour collMod sur les collections movies, copies et
+idempotency_records, ainsi que pour lire leurs options.
+
+```sh
+python -m app.migrate_backends expand-edition-validators \
+  --database cinevault_candidate --isolated-and-writers-stopped
+```
+
+La commande accepte les spécifications strictes immédiatement précédentes et
+celles de cette édition. Elle vérifie les trois avant la première écriture DDL.
+Le schéma élargi accepte les documents historiques sans transformation. Un
+arrêt entre deux modifications peut être repris avec la même commande.
+Après l’opération, contrôler la forme complète avec inspect-mongo et vérifier
+la cohérence de l’instantané avant de reprendre les écritures. Pour un retour à
+une version du logiciel antérieure aux éditions, restaurer l’instantané dans
+une base séparée et réconcilier les changements intervenus depuis sa création.

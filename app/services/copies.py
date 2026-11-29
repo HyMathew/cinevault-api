@@ -3,11 +3,12 @@
 import copy
 import uuid
 
+from ..edition_model import edition_supports, matches_edition
 from ..receipt_storage import digest
 from ..validation import ValidationError, is_unicode
 from .authentication import authenticated, authenticated_query
 from .catalogue import canonical_identity, missing, version_problem
-from .catalogue_model import COPY_FIELDS, copy_data, etag, resource
+from .catalogue_model import copy_data, etag, resource
 from .receipts import RECEIPT_CAPACITY, RECEIPT_TTL, cached_problem, key_digest
 from .results import ServiceResult, failure
 
@@ -49,14 +50,21 @@ class CopyService:
         copy_id, receipt_id = str(uuid.uuid4()), str(uuid.uuid4())
 
         def create(work, user):
-            if type(data) is not dict or set(data) != {"movie_id", *COPY_FIELDS}:
+            if type(data) is not dict or "movie_id" not in data:
                 raise ValidationError({"body": "Champs invalides."})
             movie_id = data["movie_id"]
             if not isinstance(movie_id, str) or not is_unicode(movie_id):
                 raise ValidationError({"movie_id": "Identifiant de film invalide."})
-            attributes = copy_data({name: data[name] for name in COPY_FIELDS})
+            attributes = copy_data(
+                {name: value for name, value in data.items() if name != "movie_id"},
+                allow_editions=True,
+            )
+            if attributes.get("edition_id") is None:
+                attributes.pop("edition_id", None)
             key_hash = key_digest(key)
-            request_hash = digest(data) if key_hash is not None else None
+            request_hash = (
+                digest({"movie_id": movie_id, **attributes}) if key_hash is not None else None
+            )
             if key_hash is not None:
                 work.receipts.prune_expired(timestamp)
                 cached = work.receipts.get(user["id"], key_hash)
@@ -74,8 +82,15 @@ class CopyService:
                     )
                 if work.receipts.count() >= RECEIPT_CAPACITY:
                     return failure(503, "receipt_capacity", "Capacité d’opérations atteinte.")
-            if not canonical_identity(movie_id) or work.catalogue.movie(movie_id) is None:
+            movie = work.catalogue.movie(movie_id) if canonical_identity(movie_id) else None
+            if movie is None:
                 return missing()
+            if not matches_edition(edition_supports(movie.get("editions", [])), attributes):
+                return failure(
+                    422,
+                    "edition_mismatch",
+                    "Cette édition ne correspond pas à l’œuvre et au support.",
+                )
             entity = {"id": copy_id, "movie_id": movie_id, **attributes}
             work.catalogue.insert_copy(entity)
             body = resource(entity)
@@ -103,9 +118,21 @@ class CopyService:
             entity, problem = self._current(work, identity, if_match)
             if problem is not None:
                 return problem
-            entity.update(copy_data(attributes))
-            work.catalogue.save_copy(entity)
-            return ServiceResult(200, body=resource(entity), headers={"ETag": etag(entity)})
+            replacement = {**entity, **copy_data(attributes, allow_editions=True)}
+            if replacement.get("edition_id") is None:
+                replacement.pop("edition_id", None)
+            else:
+                movie = work.catalogue.movie(replacement["movie_id"])
+                if not matches_edition(edition_supports(movie.get("editions", [])), replacement):
+                    return failure(
+                        422,
+                        "edition_mismatch",
+                        "Cette édition ne correspond pas à l’œuvre et au support.",
+                    )
+            work.catalogue.save_copy(replacement)
+            return ServiceResult(
+                200, body=resource(replacement), headers={"ETag": etag(replacement)}
+            )
 
         return self._manage(token, timestamp, replace)
 

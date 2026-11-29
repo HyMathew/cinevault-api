@@ -3,6 +3,7 @@
 import copy
 import uuid
 
+from ..edition_model import edition_supports, matches_edition
 from .authentication import authenticated, authenticated_query
 from .catalogue_model import copy_data, etag, movie_data, resource
 from .results import ServiceResult, failure
@@ -89,6 +90,15 @@ class CatalogueService:
                 return problem
             if work.catalogue.has_duplicate_movie(attributes, excluded_id=identity):
                 return failure(409, "duplicate", "Ce film existe déjà.")
+            if "editions" in attributes:
+                supports = edition_supports(attributes["editions"])
+                if any(
+                    not matches_edition(supports, item)
+                    for item in work.catalogue.copies_for_movie(identity)
+                ):
+                    return failure(
+                        409, "edition_referenced", "Des exemplaires référencent cette édition."
+                    )
             movie.update(attributes)
             work.catalogue.save_movie(movie)
             return ServiceResult(200, body=resource(movie), headers={"ETag": etag(movie)})
