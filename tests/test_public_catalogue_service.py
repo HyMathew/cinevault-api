@@ -154,11 +154,14 @@ def exercise_public_queries(backend, *, observer=None):
         "supports": ["dvd", "vhs"],
     }
     assert backend.query(lambda work: work.revision) == before
+    traced += verify_read_trace(observer)
     edge = {
         "id": str(uuid.uuid4()), "title": "Catalogue Unicode", "year": 1921,
         "director": "ﬃ" * 120, "genres": ["ß" * 80], "actors": [], "synopsis": "",
     }
     backend.run(lambda work: work.catalogue.insert_movie(edge))
+    if observer is not None:
+        observer.clear()
     before_exact_read = backend.query(lambda work: work.revision)
     matched = service.movies([("genre", edge["genres"][0]), ("director", edge["director"])])
     assert matched.status == 200 and [item["id"] for item in matched.body["movies"]] == [edge["id"]]
