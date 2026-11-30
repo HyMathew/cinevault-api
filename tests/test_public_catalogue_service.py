@@ -192,7 +192,7 @@ def exercise_catalogue_availability(backend, *, observer=None):
     query = [("q", title_prefix), ("include", "availability")]
     backend.run(lambda work: work.catalogue.save_copy({**copies[1], "condition": "damaged"}))
 
-    def check(timestamp, expected, *, vhs, dvd=0):
+    def check(timestamp, expected, *, vhs, dvd=0, free):
         before = backend.query(lambda work: work.revision)
         if observer is not None:
             observer.clear()
@@ -219,6 +219,13 @@ def exercise_catalogue_availability(backend, *, observer=None):
             observed[film]
             == circulation.availability(target, timestamp=timestamp).body["available"]
         )
+        details = circulation.availability(
+            [*target, ("include", "copy-stock")], timestamp=timestamp
+        )
+        assert details.status == 200
+        assert details.body["available"] == observed[film]
+        assert details.body["free"] == len(free)
+        assert details.body["free_copy_ids"] == sorted(copies[index]["id"] for index in free)
         scoped_query = [("q", title_prefix), ("include", "availability-by-support")]
         scoped = catalogue.movies(scoped_query, timestamp=timestamp).body
         assert scoped["availability"] == observed
@@ -246,7 +253,7 @@ def exercise_catalogue_availability(backend, *, observer=None):
     assert "availability" not in catalogue.movies(query[:1]).body
     created = circulation.request_loan(owner, {"movie_id": film}, timestamp=NOW)
     assert created.status == 201
-    check(NOW, 1, vhs=1)  # The only available copy is on a different support from the filter.
+    check(NOW, 1, vhs=1, free=[0])  # The only available copy is on a different support.
     active = circulation.approve(
         admin,
         created.body["id"],
@@ -255,18 +262,18 @@ def exercise_catalogue_availability(backend, *, observer=None):
         timestamp=NOW,
     )
     assert active.status == 200
-    check(NOW, 0, vhs=0)
+    check(NOW, 0, vhs=0, free=[])
     waiting = circulation.create_reservation(other, {"movie_id": film}, timestamp=NOW)
     assert waiting.status == 201
     returned = circulation.return_loan(
         admin, active.body["id"], if_match=active.headers["ETag"], timestamp=NOW + 1
     )
     assert returned.status == 200
-    check(waiting.body["expires_at"] - 1, 0, vhs=0)
+    check(waiting.body["expires_at"] - 1, 0, vhs=0, free=[0])
     backend.run(lambda work: work.catalogue.save_copy(copies[1]))
     # Both supports can serve the next loan, but only one copy can leave before the reservation.
-    check(waiting.body["expires_at"] - 1, 1, vhs=1, dvd=1)
-    check(waiting.body["expires_at"], 2, vhs=1, dvd=1)
+    check(waiting.body["expires_at"] - 1, 1, vhs=1, dvd=1, free=[0, 1])
+    check(waiting.body["expires_at"], 2, vhs=1, dvd=1, free=[0, 1])
 
     new_title_prefix = "Page " + uuid.uuid4().hex[:12]
     full_page = [
@@ -292,6 +299,7 @@ def exercise_catalogue_availability(backend, *, observer=None):
     return {
         "catalogue_availability": "passed",
         "fifo_expiry_boundary": True,
+        "copy_stock_projection": True,
         "native_commands_by_page_size": commands_by_page_size,
     }
 

@@ -2328,6 +2328,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "schema": {
+              "const": "copy-stock"
+            },
+            "description": "Indiquer les exemplaires libres avant prise en compte de la file."
           }
         ]
       }
@@ -4828,6 +4836,14 @@
           "available": {
             "type": "integer",
             "minimum": 0
+          },
+          "free_copy_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Présent pour include=copy-stock. Identifiants publics des copies en bon état ou état inconnu sans prêt actif. La file ne désigne aucune de ces copies.",
+            "items": {
+              "$ref": "#/components/schemas/Stored_id"
+            }
           }
         }
       },

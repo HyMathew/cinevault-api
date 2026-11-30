@@ -3,6 +3,7 @@
 import copy
 import uuid
 
+from ..catalogue_query import query_values
 from ..circulation_model import (
     MANAGERS,
     ForbiddenScope,
@@ -410,18 +411,26 @@ class CirculationService:
         }
 
     def availability(self, parameters, *, timestamp):
-        if (
-            len(parameters) != 1
-            or parameters[0][0] != "movie_id"
-            or type(parameters[0][1]) is not str
-        ):
+        try:
+            values = query_values(parameters, {"movie_id", "include"})
+        except ValidationError:
+            raise ValidationError({"movie_id": "Film requis."}) from None
+        if "movie_id" not in values:
             raise ValidationError({"movie_id": "Film requis."})
-        identity = parameters[0][1]
+        projection = values.get("include")
+        if projection not in (None, "copy-stock"):
+            raise ValidationError({"include": "Projection inconnue."})
+        identity = values["movie_id"]
 
         def read(work):
             if not canonical_identity(identity) or work.catalogue.movie(identity) is None:
                 return missing()
-            return ServiceResult(200, body=self._availability(work, identity, timestamp))
+            body = self._availability(work, identity, timestamp)
+            if projection:
+                body["free_copy_ids"] = sorted(
+                    item["id"] for item in work.circulation.free_copies(identity)
+                )
+            return ServiceResult(200, body=body)
 
         return self._persistence.query(read)
 

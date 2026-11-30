@@ -36,6 +36,8 @@ Routes prévues : POST/GET `/api/v1/reservations`, GET `/api/v1/reservations/{id
 
 La disponibilité publique est calculée à partir des exemplaires non abîmés, des prêts actifs et des attentes non expirées. Elle n'expose aucun emprunteur. Au minimum : total d'exemplaires, prêts actifs, exemplaires prêtables libres et disponibles hors réservations. Un endpoint dédié évite de changer silencieusement la forme des entités persistées et leur ETag.
 
+`GET /api/v1/availability?movie_id=…&include=copy-stock` ajoute `free_copy_ids` dans le même instantané. Ces identifiants sont publics dans le catalogue. Ils désignent les exemplaires non abîmés et sans prêt actif, avant la déduction des réservations. Une attente porte sur le film et peut concerner plusieurs éditions ou supports. L’identifiant de la copie qui sera attribuée dépend de la décision de gestion. La forme de la réponse ordinaire reste identique.
+
 Toute référence historique de prêt ou réservation empêche la suppression du film ou de l'exemplaire concerné ; aucun effacement en cascade silencieux. La modification d'un exemplaire ne permet pas de changer movie_id.
 
 Transitions et audit minimal sont écrits dans la même transaction. Étendre les types/actions d'audit aux prêts et réservations ; une expiration automatique doit identifier un acteur système (null) plutôt que l'attribuer artificiellement au lecteur. L'acteur null ne doit être permis que pour cette action définie. Conserver la rétention déclarée de 2000 événements et ne jamais ajouter un secret ou un corps de formulaire au journal.

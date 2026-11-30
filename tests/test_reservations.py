@@ -27,6 +27,36 @@ def login(client, name):
     return {"Authorization": "Bearer " + response.json["token"]}
 
 
+def test_public_copy_stock_respects_waiting_queue_without_assigning_one_copy(enterprise):
+    client, _, movie, copy, manager, _, second, loan = occupied(enterprise)
+    endpoint = "/api/v1/availability"
+    query = {"movie_id": movie["id"], "include": "copy-stock"}
+    reservation = client.post(
+        "/api/v1/reservations", headers=second, json={"movie_id": movie["id"]}
+    ).json
+    first = client.get(endpoint, query_string=query)
+    assert first.status_code == 200
+    assert first.json["free_copy_ids"] == [] and first.json["reserved"] == 1
+    assert (
+        client.post(
+            "/api/v1/loans/" + loan["id"] + "/return",
+            headers={**manager, "If-Match": loan["_etag"]},
+        ).status_code
+        == 200
+    )
+    snapshot = client.get(endpoint, query_string=query)
+    assert snapshot.status_code == 200 and snapshot.headers["Cache-Control"] == "no-store"
+    assert snapshot.json["free_copy_ids"] == [copy["id"]]
+    assert snapshot.json["available"] == 0 and snapshot.json["reserved"] == 1
+    assert all(
+        identity.encode() not in snapshot.data for identity in (loan["id"], reservation["id"])
+    )
+    standard = client.get(endpoint, query_string={"movie_id": movie["id"]})
+    assert standard.json == {
+        key: value for key, value in snapshot.json.items() if key != "free_copy_ids"
+    }
+
+
 def test_reservation_requires_unavailable_inventory_and_owner_identity(enterprise):
     client, path, movie, copy, manager, first, second = setup_lending(enterprise)
     assert (
