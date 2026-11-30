@@ -5663,6 +5663,22 @@
                 "type": "integer",
                 "minimum": 0
               },
+              "due_soon": {
+                "type": "array",
+                "description": "Up to three active loans for the signed-in actor, earliest date first.",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["movie_id", "title", "due_at", "overdue"],
+                  "properties": {
+                    "movie_id": {"type": "string", "format": "uuid"},
+                    "title": {"type": "string"},
+                    "due_at": {"type": "integer", "minimum": 0},
+                    "overdue": {"type": "boolean"}
+                  }
+                }
+              },
               "recent_activity": {
                 "type": "array",
                 "maxItems": 10,

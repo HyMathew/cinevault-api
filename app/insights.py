@@ -109,7 +109,12 @@ def personal_statistics(entries, loans, waiting, activity):
     }
 
 
+DUE_SOON_LIMIT = 3
 ACTIVITY_WINDOW = 7 * 86400
+
+
+def deadline_notice(movie_id, title, due_at, timestamp):
+    return {"movie_id": movie_id, "title": title, "due_at": due_at, "overdue": due_at < timestamp}
 
 
 def statistics(document, user_id, timestamp, all_operations=False):
@@ -117,6 +122,13 @@ def statistics(document, user_id, timestamp, all_operations=False):
     entries = [entry for entry in document["collections"] if entry["owner_id"] == user_id]
     own_loans = [loan for loan in document["loans"] if loan["borrower_id"] == user_id]
     events = [event for event in document["audit_events"] if event["actor_id"] == user_id]
+    next_loans = nsmallest(
+        DUE_SOON_LIMIT,
+        (loan for loan in own_loans if loan["status"] == "active"),
+        key=lambda loan: (loan["due_at"], loan["movie_id"]),
+    )
+    next_ids = {loan["movie_id"] for loan in next_loans}
+    titles = {movie["id"]: movie["title"] for movie in document["movies"] if movie["id"] in next_ids}
     recent = [
         event for event in events if timestamp - ACTIVITY_WINDOW <= event["timestamp"] <= timestamp
     ]
@@ -140,6 +152,10 @@ def statistics(document, user_id, timestamp, all_operations=False):
             },
         ),
     }
+    result["personal"]["due_soon"] = [
+        deadline_notice(loan["movie_id"], titles[loan["movie_id"]], loan["due_at"], timestamp)
+        for loan in next_loans
+    ]
     if all_operations:
         operations_events = [
             e

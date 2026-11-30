@@ -4,8 +4,10 @@ from bson import Int64
 
 from ..insights import (
     ACTIVITY_WINDOW,
+    DUE_SOON_LIMIT,
     Stock,
     catalogue_statistics,
+    deadline_notice,
     personal_statistics,
     rank_movies,
     stock_by_support,
@@ -149,6 +151,22 @@ class MongoInsights:
             "overdue": sum(int(row["overdue"]) for row in rows),
         }
 
+    def _due_soon(self, actor, timestamp):
+        rows = self._aggregate(
+            "loans",
+            [
+                {"$match": {"borrower_id": actor, "status": "active"}},
+                {"$sort": {"due_at": 1, "movie_id": 1}},
+                {"$limit": DUE_SOON_LIMIT},
+                {"$lookup": {"from": "movies", "localField": "movie_id", "foreignField": "_id", "as": "work"}},
+                {"$unwind": "$work"},
+                {"$project": {"_id": 0, "movie_id": 1, "title": "$work.title", "due_at": 1}},
+            ],
+        )
+        return [
+            deadline_notice(row["movie_id"], row["title"], int(row["due_at"]), timestamp) for row in rows
+        ]
+
     def _activity(self, actor, period):
         selector = {"actor_id": actor}
         collection = self._scope.collection("audit_events")
@@ -187,6 +205,9 @@ class MongoInsights:
                 self._activity(actor, period),
             ),
         }
+        result["personal"]["due_soon"] = (
+            self._due_soon(actor, timestamp) if result["personal"]["loans"]["active"] else []
+        )
         if all_operations:
             activity = self._aggregate(
                 "audit_events",
