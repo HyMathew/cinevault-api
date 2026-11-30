@@ -154,8 +154,23 @@ def exercise_public_queries(backend, *, observer=None):
         "supports": ["dvd", "vhs"],
     }
     assert backend.query(lambda work: work.revision) == before
+    edge = {
+        "id": str(uuid.uuid4()), "title": "Catalogue Unicode", "year": 1921,
+        "director": "ﬃ" * 120, "genres": ["ß" * 80], "actors": [], "synopsis": "",
+    }
+    backend.run(lambda work: work.catalogue.insert_movie(edge))
+    before_exact_read = backend.query(lambda work: work.revision)
+    matched = service.movies([("genre", edge["genres"][0]), ("director", edge["director"])])
+    assert matched.status == 200 and [item["id"] for item in matched.body["movies"]] == [edge["id"]]
+    case = unittest.TestCase()
+    with case.assertRaises(ValidationError):
+        service.movies([("genre", "é" * 81)])
+    with case.assertRaises(ValidationError):
+        service.movies([("director", "é" * 321)])
+    assert backend.query(lambda work: work.revision) == before_exact_read
     return {
         "public_catalogue": "passed",
+        "unicode_folded_exact_filters": True,
         "_fixture_movie_id": movies[0]["id"],
         "native_public_read_trace": {
             "checked": observer is not None,

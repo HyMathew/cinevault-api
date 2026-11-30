@@ -6,6 +6,9 @@ from .validation import SUPPORTS, ValidationError, is_unicode
 
 MOVIE_KEYS = frozenset({"search_key", "title_key", "director_key", "genre_keys"})
 RELATED_MOVIE_LIMIT = 4
+GENRE_FILTER_LENGTH = 80
+DIRECTOR_FILTER_LENGTH = 320
+CASEFOLD_EXPANSION = 3
 type MovieKey = tuple[str, int, str]
 
 
@@ -59,10 +62,10 @@ class MovieQuery:
             or self.query != self.query.strip().casefold()
             or self.genre != self.genre.strip().casefold()
             or len(self.query) > 200
-            or len(self.genre) > 80
+            or len(self.genre) > GENRE_FILTER_LENGTH * CASEFOLD_EXPANSION
             or len(self.actor) > 160
             or self.actor != self.actor.strip()
-            or len(self.director) > 320
+            or len(self.director) > DIRECTOR_FILTER_LENGTH * CASEFOLD_EXPANSION
             or self.director != self.director.strip().casefold()
             or self.support not in ("", *SUPPORTS)
             or self.sort not in ("title", "-title", "year", "-year")
@@ -128,17 +131,21 @@ def parse_movie_query(parameters):
     limit, offset = integer("limit", 24, 1, 100), integer("offset", 0, 0, 10000)
     year = integer("year", 1888, 1888, 2100) if "year" in values else None
     decade = integer("decade", 1880, 1880, 2100) if "decade" in values else None
+    genre = values.get("genre", "").strip()
+    director = values.get("director", "").strip()
     try:
+        if len(genre) > GENRE_FILTER_LENGTH or len(director) > DIRECTOR_FILTER_LENGTH:
+            raise ValueError("Editorial filter exceeds the documented input size")
         query = MovieQuery(
             query=values.get("q", "").strip().casefold(),
-            genre=values.get("genre", "").strip().casefold(),
+            genre=genre.casefold(),
             year=year,
             support=values.get("support", ""),
             sort=values.get("sort", "title"),
             limit=limit,
             offset=offset,
             actor=values.get("actor", "").strip(),
-            director=values.get("director", "").strip().casefold(),
+            director=director.casefold(),
             decade=decade,
         )
     except ValueError:
