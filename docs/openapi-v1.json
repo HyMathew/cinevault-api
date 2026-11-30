@@ -5398,6 +5398,44 @@
           }
         }
       },
+      "StudioSupportStock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "on_loan",
+          "damaged",
+          "on_shelf",
+          "minimum",
+          "maximum"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "on_loan": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "damaged": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "on_shelf": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minimum": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maximum": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "Statistics": {
         "type": "object",
         "additionalProperties": false,
@@ -5681,6 +5719,15 @@
               "activity_last_7_days"
             ],
             "properties": {
+              "stock_by_support": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/StudioSupportStock"
+                },
+                "required": ["autre", "blu-ray", "dvd", "numerique", "vhs"],
+                "maxProperties": 5,
+                "description": "États exclusifs et intervalle de prêt possible sur chaque support. Les plafonds ne s’additionnent pas entre supports."
+              },
               "loans": {
                 "type": "object",
                 "additionalProperties": false,

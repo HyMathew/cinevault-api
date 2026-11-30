@@ -14,19 +14,48 @@ class Stock:
     free: Counter = field(default_factory=Counter)
     waiting: Counter = field(default_factory=Counter)
     damaged: int = 0
+    shelf_by_support: Counter = field(default_factory=Counter)
+    loans_by_support: Counter = field(default_factory=Counter)
 
     def available(self, movie_id):
         return max(0, self.free[movie_id] - self.waiting[movie_id])
 
 
-def inventory(document, timestamp):
+def stock_by_support(stock):
+    breakdown = {
+        support: {
+            "total": stock.supports[support],
+            "on_loan": stock.loans_by_support[support],
+            "on_shelf": 0,
+            "minimum": 0,
+            "maximum": 0,
+        }
+        for support in sorted(SUPPORTS)
+    }
+    for (movie, support), shelf in stock.shelf_by_support.items():
+        group = breakdown[support]
+        group["on_shelf"] += shelf
+        group["minimum"] += max(0, shelf - stock.waiting[movie])
+        group["maximum"] += min(shelf, stock.available(movie))
+    for group in breakdown.values():
+        group["damaged"] = group["total"] - group["on_shelf"] - group["on_loan"]
+    return breakdown
+
+
+def inventory(document, timestamp, *, support_breakdown=False):
     result = Stock()
     occupied = {loan["copy_id"] for loan in document["loans"] if loan["status"] == "active"}
     for entry in document["copies"]:
-        result.supports[entry["support"]] += 1
+        support, movie = entry["support"], entry["movie_id"]
+        result.supports[support] += 1
         damaged = entry["condition"] == "damaged"
+        on_loan = entry["id"] in occupied
+        free = not (damaged or on_loan)
         result.damaged += damaged
-        result.free[entry["movie_id"]] += not damaged and entry["id"] not in occupied
+        result.free[movie] += free
+        if support_breakdown:
+            result.shelf_by_support[movie, support] += free
+            result.loans_by_support[support] += on_loan
     for reservation in document["reservations"]:
         if reservation["status"] == "waiting" and reservation["expires_at"] > timestamp:
             result.waiting[reservation["movie_id"]] += 1
@@ -84,7 +113,7 @@ ACTIVITY_WINDOW = 7 * 86400
 
 
 def statistics(document, user_id, timestamp, all_operations=False):
-    stock = inventory(document, timestamp)
+    stock = inventory(document, timestamp, support_breakdown=all_operations)
     entries = [entry for entry in document["collections"] if entry["owner_id"] == user_id]
     own_loans = [loan for loan in document["loans"] if loan["borrower_id"] == user_id]
     events = [event for event in document["audit_events"] if event["actor_id"] == user_id]
@@ -121,6 +150,7 @@ def statistics(document, user_id, timestamp, all_operations=False):
         result["operations"] = {
             **loan_counts(document["loans"], timestamp),
             "waiting_reservations": sum(stock.waiting.values()),
+            "stock_by_support": stock_by_support(stock),
             "activity_last_7_days": dict(
                 sorted(Counter(e["action"] for e in operations_events).items())
             ),

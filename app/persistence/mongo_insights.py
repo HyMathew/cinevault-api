@@ -8,6 +8,7 @@ from ..insights import (
     catalogue_statistics,
     personal_statistics,
     rank_movies,
+    stock_by_support,
     with_availability,
 )
 from .mongo_model import decode_record
@@ -32,12 +33,13 @@ class MongoInsights:
         collection = self._scope.collection(name)
         return int(collection.count_documents(selector, session=self._scope._session))
 
-    def _stock(self, timestamp, movie_ids=None):
+    def _stock(self, timestamp, movie_ids=None, *, support_breakdown=False):
         stock = Stock()
         if movie_ids == []:
             return stock
         selector = {} if movie_ids is None else {"movie_id": {"$in": movie_ids}}
         damaged = {"$eq": ["$condition", "damaged"]}
+        loaned = {"$gt": [{"$size": "$_occupied"}, 0]}
         rows = self._aggregate(
             "copies",
             [
@@ -60,6 +62,11 @@ class MongoInsights:
                         "_id": {"movie": "$movie_id", "support": "$support"},
                         "total": {"$sum": 1},
                         "damaged": {"$sum": {"$cond": [damaged, 1, 0]}},
+                        **(
+                            {"on_loan": {"$sum": {"$cond": [loaned, 1, 0]}}}
+                            if support_breakdown
+                            else {}
+                        ),
                         "free": {
                             "$sum": {
                                 "$cond": [
@@ -79,9 +86,14 @@ class MongoInsights:
             ],
         )
         for row in rows:
-            stock.supports[row["_id"]["support"]] += int(row["total"])
-            stock.free[row["_id"]["movie"]] += int(row["free"])
+            support, movie = row["_id"]["support"], row["_id"]["movie"]
+            shelf = int(row["free"])
+            stock.supports[support] += int(row["total"])
+            stock.free[movie] += shelf
             stock.damaged += int(row["damaged"])
+            if support_breakdown:
+                stock.shelf_by_support[movie, support] += shelf
+                stock.loans_by_support[support] += int(row["on_loan"])
         for row in self._aggregate(
             "reservations",
             [
@@ -160,7 +172,7 @@ class MongoInsights:
         _timestamp(timestamp)
         clock = Int64(timestamp)
         period = {"$gte": Int64(timestamp - ACTIVITY_WINDOW), "$lte": clock}
-        stock = self._stock(clock)
+        stock = self._stock(clock, support_breakdown=all_operations)
         genres = [m["genres"] for m in self._find("movies", projection={"_id": 0, "genres": 1})]
         result = {
             "as_of": timestamp,
@@ -187,6 +199,7 @@ class MongoInsights:
             result["operations"] = {
                 **self._loans({}, clock),
                 "waiting_reservations": sum(stock.waiting.values()),
+                "stock_by_support": stock_by_support(stock),
                 "activity_last_7_days": {e["_id"]: int(e["total"]) for e in activity},
             }
         return result

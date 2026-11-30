@@ -70,9 +70,104 @@ def test_statistics_exact_inventory_personal_scope_and_permissions(enterprise):
     assert client.get("/api/v1/statistics?scope=all", headers=member).status_code == 403
     global_ = client.get("/api/v1/statistics?scope=all", headers=manager).json
     assert global_["operations"]["loans"]["active"] == 1 and global_["operations"]["overdue"] == 1
+    assert global_["operations"]["stock_by_support"]["blu-ray"] == {
+        "total": 3,
+        "on_loan": 1,
+        "damaged": 1,
+        "on_shelf": 1,
+        "minimum": 1,
+        "maximum": 1,
+    }
     assert global_["personal"]["collection_entries"] == 0
     for params in ("owner_id=other", "scope=bad", "scope=mine&scope=all"):
         assert client.get("/api/v1/statistics?" + params, headers=manager).status_code == 422
+
+
+def exercise_support_stock(backend):
+    from uuid import uuid4
+
+    from test_circulation_service import NOW, implementation, lending_fixture
+
+    from app.services.insights import InsightsService
+
+    actors, movie, original = lending_fixture(backend)
+    member, other, admin = (actors[name][1] for name in ("owner", "other", "admin"))
+    circulate = implementation()(backend)
+    request = circulate.request_loan(member, {"movie_id": movie["id"]}, timestamp=NOW)
+    assert request.status == 201
+    approved = circulate.approve(
+        admin,
+        request.body["id"],
+        {"copy_id": original["id"], "due_at": NOW + 60},
+        if_match=request.headers["ETag"],
+        timestamp=NOW,
+    )
+    assert approved.status == 200
+    reserved = circulate.create_reservation(other, {"movie_id": movie["id"]}, timestamp=NOW + 1)
+    assert reserved.status == 201
+
+    def stock_fixture(work):
+        work.catalogue.save_copy({**original, "condition": "damaged"})
+        for support, condition in (("dvd", "good"), ("blu-ray", "good"), ("vhs", "damaged")):
+            work.catalogue.insert_copy(
+                {**original, "id": str(uuid4()), "support": support, "condition": condition}
+            )
+
+    backend.run(stock_fixture)
+    insight = InsightsService(backend)
+    filter_scope = [("scope", "all")]
+    assert insight.statistics(member, filter_scope, timestamp=NOW + 2).status == 403
+    assert "operations" not in insight.statistics(admin, [], timestamp=NOW + 2).body
+    statistics = insight.statistics(admin, filter_scope, timestamp=NOW + 2).body
+    assert statistics["catalogue"]["available"] == 1 and statistics["catalogue"]["damaged"] == 2
+    grouped = statistics["operations"]["stock_by_support"]
+    assert grouped["dvd"] == {
+        "total": 2,
+        "on_loan": 1,
+        "damaged": 0,
+        "on_shelf": 1,
+        "minimum": 0,
+        "maximum": 1,
+    }
+    assert grouped["blu-ray"] == {
+        "total": 1,
+        "on_loan": 0,
+        "damaged": 0,
+        "on_shelf": 1,
+        "minimum": 0,
+        "maximum": 1,
+    }
+    assert grouped["vhs"] == {
+        "total": 1,
+        "on_loan": 0,
+        "damaged": 1,
+        "on_shelf": 0,
+        "minimum": 0,
+        "maximum": 0,
+    }
+    assert grouped["numerique"] == dict.fromkeys(grouped["vhs"], 0)
+    assert sum(row["maximum"] for row in grouped.values()) == 2
+    expired = backend.query(
+        lambda work: work.insights.statistics(actors["admin"][0], reserved.body["expires_at"], True)
+    )
+    assert expired["catalogue"]["available"] == 2
+    assert expired["operations"]["stock_by_support"]["blu-ray"]["minimum"] == 1
+    assert expired["operations"]["stock_by_support"]["dvd"]["minimum"] == 1
+    return {
+        "grouped_states": True,
+        "shared_reservation": True,
+        "expiry_boundary": True,
+        "admin_scope_only": True,
+    }
+
+
+def test_studio_stock_capacity_is_not_additive_across_supports(tmp_path):
+    from app.persistence.json import JsonPersistence
+    from app.storage_v2 import V2Store
+
+    path = tmp_path / "studio.json"
+    V2Store(path).initialize()
+    assert all(exercise_support_stock(JsonPersistence(path)).values())
 
 
 def test_recommendation_uses_own_signals_explains_score_and_preferences(enterprise):
