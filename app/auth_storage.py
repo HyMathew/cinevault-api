@@ -2,6 +2,7 @@
 
 import re
 
+from .business_storage import COLLECTION_NAME_LIMIT, valid_collection_attributes
 from .validation import is_unicode
 
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
@@ -20,7 +21,7 @@ def validate_auth(data, ids, valid_uuid):
     ):
         raise ValueError("Account storage limit exceeded")
     for user in data["users"]:
-        if not isinstance(user, dict) or set(user) != {
+        if not isinstance(user, dict) or set(user) - {"collection_names"} != {
             "id",
             "username",
             "display_name",
@@ -30,6 +31,14 @@ def validate_auth(data, ids, valid_uuid):
             "created_at",
         }:
             raise ValueError("Invalid user fields")
+        names = user.get("collection_names", [])
+        if (
+            type(names) is not list
+            or len(names) > COLLECTION_NAME_LIMIT
+            or any(not valid_collection_attributes("custom", name, []) for name in names)
+            or len({name.casefold() for name in names}) != len(names)
+        ):
+            raise ValueError("Invalid private collection names")
         if not valid_uuid(user["id"]) or user["id"] in ids:
             raise ValueError("Invalid user id")
         if (

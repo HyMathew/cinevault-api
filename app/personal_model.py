@@ -2,7 +2,12 @@
 
 from dataclasses import dataclass
 
-from .business_storage import KINDS, valid_collection_attributes
+from .business_storage import (
+    BUSINESS_CAPACITIES,
+    COLLECTION_NAME_LIMIT,
+    KINDS,
+    valid_collection_attributes,
+)
 from .catalogue_query import query_values
 from .validation import ValidationError, is_unicode
 
@@ -27,9 +32,12 @@ def make_event(identity, actor_id, entity_type, entity_id, action, timestamp):
     }
 
 
-def page_values(values, default):
+def page_values(values, default, *, max_limit=100, max_offset=10000):
     result = []
-    for name, fallback, lower, upper in (("limit", default, 1, 100), ("offset", 0, 0, 10000)):
+    for name, fallback, lower, upper in (
+        ("limit", default, 1, max_limit),
+        ("offset", 0, 0, max_offset),
+    ):
         try:
             value = int(values.get(name, fallback))
             if not lower <= value <= upper:
@@ -70,6 +78,19 @@ def entries_query(parameters):
         raise ValidationError({"query": "Filtre invalide."})
     limit, offset = page_values(values, 24)
     return PersonalQuery(kind, name.casefold(), limit, offset)
+
+
+def shelf_window(parameters):
+    return page_values(
+        query_values(parameters, {"limit", "offset"}),
+        12,
+        max_limit=24,
+        max_offset=BUSINESS_CAPACITIES["collections"] + COLLECTION_NAME_LIMIT,
+    )
+
+
+def shelf(kind, name="", *, count=0, film_ids=()):
+    return {"kind": kind, "name": name, "count": count, "film_ids": list(film_ids)}
 
 
 def audit_query(parameters):

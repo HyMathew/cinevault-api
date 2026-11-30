@@ -9,7 +9,7 @@ from threading import get_ident
 from ..auth_storage import USERNAME
 from ..catalogue_query import RELATED_MOVIE_LIMIT, MovieQuery, movie_identity_key, movie_keys
 from ..edition_model import EAN_PAGE_SIZE, valid_ean
-from ..personal_model import AUDIT_KEEP, PersonalQuery
+from ..personal_model import AUDIT_KEEP, PersonalQuery, shelf
 from ..storage_v2 import COLLECTIONS, _valid_uuid
 from .contracts import Record
 
@@ -321,6 +321,23 @@ class JsonPersonal(_Repository):
         ]
         rows.sort(key=lambda item: (item["created_at"], item["id"]), reverse=True)
         return copy.deepcopy(rows[query.offset : query.offset + query.limit]), len(rows)
+
+    def shelves(self, owner_id: str) -> dict[tuple[str, str], Record]:
+        self._scope.check()
+        _identity(owner_id)
+        rows = sorted(
+            (row for row in self._scope.rows("collections") if row["owner_id"] == owner_id),
+            key=lambda row: (row["created_at"], row["id"]),
+            reverse=True,
+        )
+        groups = {}
+        for row in rows:
+            kind, name = row["kind"], row["list_name"]
+            group = groups.setdefault((kind, name.casefold()), shelf(kind, name))
+            group["count"] += 1
+            if len(group["film_ids"]) < 3:
+                group["film_ids"].append(row["movie_id"])
+        return groups
 
     def has_duplicate(self, entry: Record, *, excluded_id: str | None = None) -> bool:
         self._scope.check()

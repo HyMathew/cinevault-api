@@ -402,6 +402,7 @@ def _parser():
         "inspect-mongo",
         "apply-reverse",
         "expand-edition-validators",
+        "expand-collection-name-validator",
     ):
         command = commands.add_parser(name, allow_abbrev=False)
         if name in {"inspect-json", "apply-forward", "reconcile-forward"}:
@@ -410,7 +411,12 @@ def _parser():
             command.add_argument("--expected-source-sha256", required=True)
         if name != "inspect-json":
             command.add_argument("--database", required=True)
-        if name in {"apply-forward", "apply-reverse", "expand-edition-validators"}:
+        if name in {
+            "apply-forward",
+            "apply-reverse",
+            "expand-edition-validators",
+            "expand-collection-name-validator",
+        }:
             command.add_argument(
                 "--isolated-and-writers-stopped", action="store_true", required=True
             )
@@ -464,6 +470,10 @@ def _online(args):
                 from .persistence.mongo_maintenance import expand_edition_validators
 
                 return expand_edition_validators(database)
+            if args.command == "expand-collection-name-validator":
+                from .persistence.mongo_maintenance import expand_collection_name_validator
+
+                return expand_collection_name_validator(database)
             return apply_reverse(
                 database,
                 args.original,

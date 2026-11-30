@@ -143,6 +143,16 @@
         "enabled": {
           "type": "boolean"
         },
+        "collection_names": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
         "created_at": {
           "$ref": "#/$defs/timestamp"
         }

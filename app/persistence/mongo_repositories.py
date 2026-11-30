@@ -13,7 +13,7 @@ from ..auth_storage import SESSION_CAPACITY, USERNAME
 from ..business_storage import BUSINESS_CAPACITIES
 from ..catalogue_query import RELATED_MOVIE_LIMIT, MovieQuery
 from ..edition_model import EAN_PAGE_SIZE, valid_ean
-from ..personal_model import AUDIT_KEEP, PersonalQuery
+from ..personal_model import AUDIT_KEEP, PersonalQuery, shelf
 from ..storage_v2 import _valid_uuid, empty_document, validate_document
 from .contracts import Record
 from .mongo_model import INT64_MAX, collection_name, decode_record, encode_record
@@ -569,6 +569,38 @@ class MongoPersonal(_Repository):
             .limit(query.limit) as cursor
         ):
             return [decode_record("collections", row) for row in cursor], int(total)
+
+    def shelves(self, owner_id: str) -> dict[tuple[str, str], Record]:
+        self._scope.check()
+        _identity(owner_id)
+        pipeline = [
+            {"$match": {"owner_id": owner_id}},
+            {
+                "$group": {
+                    "_id": {"kind": "$kind", "name": "$list_name_key"},
+                    "count": {"$sum": 1},
+                    "recent": {
+                        "$topN": {
+                            "n": 3,
+                            "sortBy": {"created_at": -1, "_id": -1},
+                            "output": {"name": "$list_name", "film_id": "$movie_id"},
+                        }
+                    },
+                }
+            },
+        ]
+        groups = {}
+        collection = self._scope.collection("collections")
+        with collection.aggregate(pipeline, session=self._scope._session) as cursor:
+            for row in cursor:
+                kind, key = row["_id"]["kind"], row["_id"]["name"]
+                groups[kind, key] = shelf(
+                    kind,
+                    row["recent"][0]["name"],
+                    count=int(row["count"]),
+                    film_ids=(entry["film_id"] for entry in row["recent"]),
+                )
+        return groups
 
     def has_duplicate(self, entry: Record, *, excluded_id: str | None = None) -> bool:
         self._scope.check()

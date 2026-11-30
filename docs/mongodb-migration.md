@@ -155,3 +155,21 @@ une base séparée et réconcilier les changements intervenus depuis sa créatio
 La recherche EAN utilise l’index non unique movie_edition_ean. Sur une base
 déjà provisionnée, la commande de maintenance provision complète cet index
 après la mise à niveau des validateurs. L’application n’exécute aucun DDL.
+
+## Autoriser les listes privées déclarées
+
+Sur la base candidate sauvegardée et isolée, arrêter ses écrivains. Une
+identité de maintenance doit pouvoir lire les options et appliquer `collMod`
+à `users`.
+
+```sh
+python -m app.migrate_backends expand-collection-name-validator \
+  --database cinevault_candidate --isolated-and-writers-stopped
+```
+
+Le validateur élargi ajoute un champ facultatif. Cette opération ne change ni
+les comptes et les entrées historiques ni la révision métier. Relancer la
+commande confirme un état déjà migré. Contrôler ensuite `inspect-mongo`.
+Pour revenir au logiciel antérieur après une déclaration, restaurer la
+sauvegarde dans une base séparée et réconcilier les écritures postérieures.
+La projection utilise [`$topN` de MongoDB](https://www.mongodb.com/docs/manual/reference/operator/aggregation/topn/) sur la version 8.0 qualifiée.

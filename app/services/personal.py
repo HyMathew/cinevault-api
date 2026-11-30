@@ -3,7 +3,8 @@
 import copy
 import uuid
 
-from ..personal_model import attributes, audit_query, entries_query, make_event
+from ..business_storage import COLLECTION_NAME_LIMIT, KINDS, valid_collection_attributes
+from ..personal_model import attributes, audit_query, entries_query, make_event, shelf, shelf_window
 from ..validation import ValidationError
 from .authentication import authenticated, authenticated_query
 from .catalogue import canonical_identity, missing, version_problem
@@ -57,6 +58,52 @@ class PersonalCollectionService:
             )
 
         return self._authenticated(token, timestamp, read)
+
+    def shelves(self, token, parameters, *, timestamp):
+        def read(work, user):
+            limit, offset = shelf_window(parameters)
+            groups = work.personal.shelves(user["id"])
+            sections = [groups.get((kind, ""), shelf(kind)) for kind in KINDS if kind != "custom"]
+            custom = {key: group for (kind, key), group in groups.items() if kind == "custom"}
+            for name in user.get("collection_names", []):
+                group = custom.setdefault(name.casefold(), shelf("custom", name))
+                group["name"] = name
+            keys = sorted(custom)
+            total = len(keys)
+            page = [custom[key] for key in keys[offset : offset + limit]]
+            identities = {
+                identity for group in (*sections, *page) for identity in group["film_ids"]
+            }
+            movies = work.catalogue.movies_by_ids(list(identities))
+            return ServiceResult(
+                200,
+                body={
+                    "sections": sections,
+                    "custom": page,
+                    "movies": {movie["id"]: resource(movie) for movie in movies},
+                    "total": total,
+                    "limit": limit,
+                    "offset": offset,
+                    "next_offset": offset + limit if offset + limit < total else None,
+                },
+            )
+
+        return self._authenticated(token, timestamp, read, read_only=True)
+
+    def declare_shelf(self, token, name, *, timestamp):
+        def declare(work, user):
+            if not valid_collection_attributes("custom", name, []):
+                raise ValidationError({"name": "Saisissez un nom de liste de 1 à 80 caractères."})
+            names = user.get("collection_names", [])
+            existing = next((value for value in names if value.casefold() == name.casefold()), None)
+            if existing is not None:
+                return ServiceResult(200, body={"name": existing})
+            if len(names) >= COLLECTION_NAME_LIMIT:
+                return failure(409, "capacity", "Vous avez atteint la limite de listes déclarées.")
+            work.accounts.save({**user, "collection_names": [*names, name]})
+            return ServiceResult(201, body={"name": name})
+
+        return self._authenticated(token, timestamp, declare)
 
     def get(self, token, identity, *, timestamp):
         def read(work, user):

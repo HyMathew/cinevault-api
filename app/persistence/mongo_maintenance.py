@@ -96,9 +96,21 @@ def expand_edition_validators(database):
     Check the three original specifications before changing one. A retry can
     resume from any combination of the original and expanded specifications.
     """
+    return _expand_validators(database, edition_validator_pairs())
+
+
+def expand_collection_name_validator(database):
+    """Allow private shelf names without changing existing account documents."""
+    new = collection_schemas()["users"]
+    previous = copy.deepcopy(new)
+    del previous["properties"]["collection_names"]
+    return _expand_validators(database, [("users", previous, new)])
+
+
+def _expand_validators(database, pairs):
     pending = []
     collection_names = set(database.list_collection_names())
-    for name, previous, new in edition_validator_pairs():
+    for name, previous, new in pairs:
         if name not in collection_names:
             raise ValueError("MongoDB collection is missing")
         options = database[name].options()
@@ -115,7 +127,7 @@ def expand_edition_validators(database):
             validationLevel="strict",
             validationAction="error",
         )
-    for name, _previous, new in edition_validator_pairs():
+    for name, _previous, new in pairs:
         _check_options(database[name].options(), new)
     return {
         "status": "expanded" if pending else "already_expanded",

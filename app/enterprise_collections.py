@@ -21,6 +21,23 @@ def list_entries():
     )
 
 
+@bp.get("/collections/shelves")
+def list_shelves():
+    return run_service(
+        lambda: service().shelves(bearer(), list(request.args.items(multi=True)), timestamp=now())
+    )
+
+
+@bp.post("/collections/shelves")
+def declare_shelf():
+    token, timestamp = bearer(), now()
+    gate = run_service(lambda: service().authorize(token, timestamp=timestamp))
+    if gate.status_code != 204:
+        return gate
+    data = payload(("name",))
+    return run_service(lambda: service().declare_shelf(token, data["name"], timestamp=timestamp))
+
+
 @bp.post("/collections")
 def create_entry():
     gate = run_service(lambda: service().authorize(bearer(), timestamp=now()))

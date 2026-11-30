@@ -3,6 +3,7 @@
 from .validation import SUPPORTS, is_unicode
 
 KINDS = ("owned", "favorite", "watched", "watchlist", "custom")
+COLLECTION_NAME_LIMIT = 50
 BUSINESS_CAPACITIES = {"collections": 10000, "loans": 10000, "reservations": 10000}
 AUDIT_TYPES = ("movie", "copy", "collection", "loan", "reservation", "import", "export", "recovery")
 AUDIT_ACTIONS = (
