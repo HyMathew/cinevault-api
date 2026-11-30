@@ -6,6 +6,123 @@
     "description": "Contrat Enterprise : comptes, catalogue, exemplaires, collections privées, prêts, réservations, transfert, statistiques, recommandations et métadonnées opt-in. Le mode Enterprise doit être explicitement activé."
   },
   "paths": {
+    "/api/v1/inventory/movies/{movie_id}": {
+      "get": {
+        "summary": "Consulter le stock et les exemplaires d’une œuvre en gestion.",
+        "description": "Instantané protégé pour les gestionnaires et administrateurs. La file, les exemplaires et leurs états correspondent au même instantané. Les identifiants d’emprunteurs et de prêts ne sont pas retournés.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "movie_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dossier d’inventaire de l’œuvre.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "movie",
+                    "copies",
+                    "stock"
+                  ],
+                  "properties": {
+                    "movie": {
+                      "$ref": "#/components/schemas/Movie"
+                    },
+                    "copies": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Copy"
+                      }
+                    },
+                    "stock": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "total",
+                        "loaned",
+                        "free",
+                        "reserved",
+                        "available",
+                        "free_copy_ids",
+                        "loaned_copy_ids"
+                      ],
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "loaned": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "free": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "reserved": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "available": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "free_copy_ids": {
+                          "type": "array",
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "loaned_copy_ids": {
+                          "type": "array",
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/v1/inventory/lookup": {
       "get": {
         "operationId": "identifyInventory",

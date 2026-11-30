@@ -92,6 +92,14 @@ class JsonCirculation(_Repository):
     def active_for_copy(self, copy_id):
         return self.active_loan_id(copy_id) is not None
 
+    def active_copy_ids(self, movie_id):
+        self._scope.check()
+        _identity(movie_id)
+        return {
+            row["copy_id"] for row in self._scope.rows("loans")
+            if row["movie_id"] == movie_id and row["status"] == "active"
+        }
+
     def active_loan_id(self, copy_id):
         self._scope.check()
         _identity(copy_id)
@@ -159,11 +167,7 @@ class JsonCirculation(_Repository):
     def free_copies(self, movie_id):
         self._scope.check()
         _identity(movie_id)
-        occupied = {
-            row["copy_id"]
-            for row in self._scope.rows("loans")
-            if row["status"] == "active" and row["movie_id"] == movie_id
-        }
+        occupied = self.active_copy_ids(movie_id)
         return copy.deepcopy(
             [
                 row

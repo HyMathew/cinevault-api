@@ -128,6 +128,15 @@ def list_copies():
     )
 
 
+@bp.get("/inventory/movies/<movie_id>")
+def inventory_work(movie_id):
+    return run_service(
+        lambda: copy_service().work_snapshot(
+            bearer(), movie_id, list(request.args.items(multi=True)), timestamp=now()
+        )
+    )
+
+
 @bp.get("/inventory/lookup")
 def inventory_lookup():
     return run_service(

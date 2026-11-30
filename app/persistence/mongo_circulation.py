@@ -109,6 +109,15 @@ class MongoCirculation(_Repository):
     def active_for_copy(self, copy_id):
         return self.active_loan_id(copy_id) is not None
 
+    def active_copy_ids(self, movie_id):
+        self._scope.check()
+        _identity(movie_id)
+        selector = {"movie_id": movie_id, "status": "active"}
+        with self._scope.collection("loans").find(
+            selector, {"_id": 0, "copy_id": 1}, session=self._scope._session,
+        ) as cursor:
+            return {row["copy_id"] for row in cursor}
+
     def active_loan_id(self, copy_id):
         self._scope.check()
         _identity(copy_id)

@@ -106,6 +106,30 @@ class CopyService:
 
         return self._manage(token, timestamp, authorize, read_only=True)
 
+    def work_snapshot(self, token, identity, parameters=(), *, timestamp):
+        def read(work, user):
+            query_values(parameters, set())
+            movie = work.catalogue.movie(identity) if canonical_identity(identity) else None
+            if movie is None:
+                return missing()
+            records = sorted(work.catalogue.copies_for_movie(identity), key=lambda row: row['id'])
+            active = work.circulation.active_copy_ids(identity)
+            free = sorted(
+                row["id"] for row in records
+                if row["id"] not in active and row["condition"] != "damaged"
+            )
+            waiting = work.circulation.queue_facts(identity, timestamp)["total"]
+            return ServiceResult(200, body={
+                "movie": resource(movie), "copies": [resource(row) for row in records],
+                "stock": {
+                    "total": len(records), "loaned": len(active), "free": len(free),
+                    "reserved": waiting, "available": available_after_reservations(len(free), waiting),
+                    "free_copy_ids": free, "loaned_copy_ids": sorted(active),
+                },
+            })
+
+        return self._manage(token, timestamp, read, read_only=True)
+
     def lookup(self, token, parameters, *, timestamp):
         def lookup(work, user):
             values = query_values(parameters, {"code", "after"})

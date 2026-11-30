@@ -68,6 +68,27 @@ def test_lookup_is_manager_only_and_keeps_an_ean_separate_from_a_copy(enterprise
     assert client.get(LOOKUP, headers=auth, query_string={"code": str(uuid4())}).status_code == 404
 
 
+def test_inventory_work_snapshot_is_restricted_and_complete(enterprise):
+    client, path, auth = manager(enterprise)
+    _, member = account(client, "invenregistre")
+    film = client.post("/api/v1/movies", headers=auth, json=MOVIE).json["id"]
+    copy = client.post("/api/v1/copies", headers=auth, json={**COPY, "movie_id": film}).json
+    route = f"/api/v1/inventory/movies/{film}"
+    before = V2Store(path).read()
+    assert client.get(route).status_code == 401
+    assert client.get(route, headers=member).status_code == 403
+    response = client.get(route, headers=auth)
+    assert response.status_code == 200 and response.headers["Cache-Control"] == "no-store"
+    data = response.json
+    assert data["movie"]["id"] == film and data["copies"] == [copy]
+    assert data["stock"]["loaned_copy_ids"] == []
+    assert data["stock"]["free_copy_ids"] == [copy["id"]]
+    assert "borrower" not in response.text
+    assert client.get(route + "?extra=1", headers=auth).status_code == 422
+    assert client.get("/api/v1/inventory/movies/" + str(uuid4()), headers=auth).status_code == 404
+    assert V2Store(path).read() == before
+
+
 def exercise_inventory_lookup(backend):
     from app.services.catalogue_model import etag
     from app.services.circulation import CirculationService
@@ -104,6 +125,21 @@ def exercise_inventory_lookup(backend):
         timestamp=NOW + 1,
     )
     assert approved.status == 200
+    def mark_damaged(work):
+        stored = work.catalogue.copy(identity)
+        work.catalogue.save_copy({**stored, "condition": "damaged"})
+
+    backend.run(mark_damaged)
+    native_revision = backend.query(lambda work: work.revision)
+    snapshot = copies.work_snapshot(manager_token, movie["id"], timestamp=NOW + 1)
+    assert snapshot.status == 200
+    assert {row["id"]: row["condition"] for row in snapshot.body["copies"]}[identity] == "damaged"
+    assert snapshot.body["stock"]["loaned_copy_ids"] == [identity]
+    assert not snapshot.body["stock"]["free_copy_ids"]
+    assert not snapshot.body["stock"]["available"]
+    assert set(snapshot.body) == {"movie", "copies", "stock"}
+    assert backend.query(lambda work: work.revision) == native_revision
+    backend.run(lambda work: work.catalogue.save_copy({**work.catalogue.copy(identity), "condition": "good"}))
     state_before = backend.query(lambda work: work.revision)
     active = copies.lookup(manager_token, [copy_code], timestamp=NOW + 1).body
     assert active["state"] == "on_loan" and active["active_loan_id"] == requested.body["id"]
@@ -123,6 +159,11 @@ def exercise_inventory_lookup(backend):
     returned = copies.lookup(manager_token, [copy_code], timestamp=NOW + 2).body
     assert returned["state"] == "on_shelf" and returned["active_loan_id"] is None
     assert returned["work_waiting"] == 1 and returned["work_available"] == 0
+    snapshot_after_return = copies.work_snapshot(manager_token, movie["id"], timestamp=NOW + 2)
+    stock = snapshot_after_return.body["stock"]
+    assert stock["loaned_copy_ids"] == [] and stock["free_copy_ids"] == [identity]
+    assert stock["reserved"] == 1 and stock["available"] == 0
+    assert copies.work_snapshot(member_token, movie["id"], timestamp=NOW + 2).status == 403
 
     ean = "9638507400101"
     catalogue_ids = [str(uuid4()) for _ in range(12)]
