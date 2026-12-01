@@ -375,7 +375,6 @@ def test_insights_responses_match_documented_schemas(enterprise):
         ).validate(client.get("/api/v1" + route, headers=headers).json)
 
 
-
 def exercise_personal_due_soon(backend):
     from uuid import uuid4
 
@@ -388,29 +387,54 @@ def exercise_personal_due_soon(backend):
     service = implementation()(backend)
     own_ids = []
     for counter, (actor, due) in enumerate(
-        ((member, NOW + 120), (other, NOW + 30), (member, NOW + 60),
-         (member, NOW + 60), (member, NOW + 240))
+        (
+            (member, NOW + 120),
+            (other, NOW + 30),
+            (member, NOW + 60),
+            (member, NOW + 60),
+            (member, NOW + 240),
+        )
     ):
         movie = {**base, "id": str(uuid4()), "title": f"Film échéance {counter}"}
         copy = {**original, "id": str(uuid4()), "movie_id": movie["id"]}
-        backend.run(lambda work: (work.catalogue.insert_movie(movie), work.catalogue.insert_copy(copy)))
+        backend.run(
+            lambda work: (work.catalogue.insert_movie(movie), work.catalogue.insert_copy(copy))
+        )
         loan = service.request_loan(actor, {"movie_id": movie["id"]}, timestamp=NOW)
         assert loan.status == 201
-        assert service.approve(admin, loan.body["id"], {"copy_id": copy["id"], "due_at": due},
-                               if_match=loan.headers["ETag"], timestamp=NOW).status == 200
+        assert (
+            service.approve(
+                admin,
+                loan.body["id"],
+                {"copy_id": copy["id"], "due_at": due},
+                if_match=loan.headers["ETag"],
+                timestamp=NOW,
+            ).status
+            == 200
+        )
         if actor == member:
             own_ids.append((due, movie["id"], movie["title"]))
     read = InsightsService(backend)
-    expected = [{"movie_id": ident, "title": title, "due_at": due, "overdue": due < NOW + 60}
-                for due, ident, title in sorted(own_ids)[:3]]
+    expected = [
+        {"movie_id": ident, "title": title, "due_at": due, "overdue": due < NOW + 60}
+        for due, ident, title in sorted(own_ids)[:3]
+    ]
     personal = read.statistics(member, [], timestamp=NOW + 60).body["personal"]
     assert personal["due_soon"] == expected
     previous = read.statistics(member, [], timestamp=NOW + 61).body["personal"]["due_soon"]
     assert [row["overdue"] for row in previous] == [True, True, False]
     other_entries = read.statistics(other, [], timestamp=NOW + 61).body["personal"]["due_soon"]
     assert len(other_entries) == 1 and other_entries[0]["title"] == "Film échéance 1"
-    assert read.statistics(admin, [("scope", "all")], timestamp=NOW + 61).body["personal"]["due_soon"] == []
-    return {"ownership": True, "three_earliest": True, "exact_boundary": True, "stable_tie_order": True}
+    assert (
+        read.statistics(admin, [("scope", "all")], timestamp=NOW + 61).body["personal"]["due_soon"]
+        == []
+    )
+    return {
+        "ownership": True,
+        "three_earliest": True,
+        "exact_boundary": True,
+        "stable_tie_order": True,
+    }
 
 
 def test_dashboard_due_soon_is_private_bounded_and_ordered(tmp_path):

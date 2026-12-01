@@ -158,13 +158,21 @@ class MongoInsights:
                 {"$match": {"borrower_id": actor, "status": "active"}},
                 {"$sort": {"due_at": 1, "movie_id": 1}},
                 {"$limit": DUE_SOON_LIMIT},
-                {"$lookup": {"from": "movies", "localField": "movie_id", "foreignField": "_id", "as": "work"}},
+                {
+                    "$lookup": {
+                        "from": "movies",
+                        "localField": "movie_id",
+                        "foreignField": "_id",
+                        "as": "work",
+                    }
+                },
                 {"$unwind": "$work"},
                 {"$project": {"_id": 0, "movie_id": 1, "title": "$work.title", "due_at": 1}},
             ],
         )
         return [
-            deadline_notice(row["movie_id"], row["title"], int(row["due_at"]), timestamp) for row in rows
+            deadline_notice(row["movie_id"], row["title"], int(row["due_at"]), timestamp)
+            for row in rows
         ]
 
     def _activity(self, actor, period):

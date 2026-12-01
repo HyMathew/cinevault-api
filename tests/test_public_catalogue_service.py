@@ -156,8 +156,13 @@ def exercise_public_queries(backend, *, observer=None):
     assert backend.query(lambda work: work.revision) == before
     traced += verify_read_trace(observer)
     edge = {
-        "id": str(uuid.uuid4()), "title": "Catalogue Unicode", "year": 1921,
-        "director": "ﬃ" * 120, "genres": ["ß" * 80], "actors": [], "synopsis": "",
+        "id": str(uuid.uuid4()),
+        "title": "Catalogue Unicode",
+        "year": 1921,
+        "director": "ﬃ" * 120,
+        "genres": ["ß" * 80],
+        "actors": [],
+        "synopsis": "",
     }
     backend.run(lambda work: work.catalogue.insert_movie(edge))
     if observer is not None:

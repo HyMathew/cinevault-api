@@ -114,7 +114,9 @@ class MongoCirculation(_Repository):
         _identity(movie_id)
         selector = {"movie_id": movie_id, "status": "active"}
         with self._scope.collection("loans").find(
-            selector, {"_id": 0, "copy_id": 1}, session=self._scope._session,
+            selector,
+            {"_id": 0, "copy_id": 1},
+            session=self._scope._session,
         ) as cursor:
             return {row["copy_id"] for row in cursor}
 

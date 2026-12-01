@@ -128,7 +128,9 @@ def statistics(document, user_id, timestamp, all_operations=False):
         key=lambda loan: (loan["due_at"], loan["movie_id"]),
     )
     next_ids = {loan["movie_id"] for loan in next_loans}
-    titles = {movie["id"]: movie["title"] for movie in document["movies"] if movie["id"] in next_ids}
+    titles = {
+        movie["id"]: movie["title"] for movie in document["movies"] if movie["id"] in next_ids
+    }
     recent = [
         event for event in events if timestamp - ACTIVITY_WINDOW <= event["timestamp"] <= timestamp
     ]

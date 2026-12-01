@@ -125,6 +125,7 @@ def exercise_inventory_lookup(backend):
         timestamp=NOW + 1,
     )
     assert approved.status == 200
+
     def mark_damaged(work):
         stored = work.catalogue.copy(identity)
         work.catalogue.save_copy({**stored, "condition": "damaged"})
@@ -139,7 +140,11 @@ def exercise_inventory_lookup(backend):
     assert not snapshot.body["stock"]["available"]
     assert set(snapshot.body) == {"movie", "copies", "stock"}
     assert backend.query(lambda work: work.revision) == native_revision
-    backend.run(lambda work: work.catalogue.save_copy({**work.catalogue.copy(identity), "condition": "good"}))
+    backend.run(
+        lambda work: work.catalogue.save_copy(
+            {**work.catalogue.copy(identity), "condition": "good"}
+        )
+    )
     state_before = backend.query(lambda work: work.revision)
     active = copies.lookup(manager_token, [copy_code], timestamp=NOW + 1).body
     assert active["state"] == "on_loan" and active["active_loan_id"] == requested.body["id"]

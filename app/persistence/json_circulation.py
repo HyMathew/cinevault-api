@@ -96,7 +96,8 @@ class JsonCirculation(_Repository):
         self._scope.check()
         _identity(movie_id)
         return {
-            row["copy_id"] for row in self._scope.rows("loans")
+            row["copy_id"]
+            for row in self._scope.rows("loans")
             if row["movie_id"] == movie_id and row["status"] == "active"
         }
 
