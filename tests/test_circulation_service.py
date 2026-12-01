@@ -159,6 +159,183 @@ def exercise_circulation_commands(backend, *, observer=None):
     return {"circulation_service": "passed", "fifo_and_receipts": True}
 
 
+def _add_copy(backend, movie_id, *, support, condition="good", location):
+    item = {
+        "id": str(uuid.uuid4()),
+        "movie_id": movie_id,
+        "support": support,
+        "condition": condition,
+        "location": location,
+    }
+    backend.run(lambda work: work.catalogue.insert_copy(item))
+    return item
+
+
+def _open_active_loan(service, admin_token, borrower_token, movie_id, copy_id, *, timestamp=NOW):
+    req = service.request_loan(borrower_token, {"movie_id": movie_id}, timestamp=timestamp)
+    assert req.status == 201
+    body = {"copy_id": copy_id, "due_at": timestamp + 60}
+    active = service.approve(
+        admin_token, req.body["id"], body, if_match=req.headers["ETag"], timestamp=timestamp
+    )
+    assert active.status == 200 and active.body["copy_id"] == copy_id
+    return active
+
+
+def exercise_return_surplus_fifo_stability(backend):
+    service = implementation()(backend)
+    actors, movie, dvd = lending_fixture(backend)
+    borrower_a, borrower_b, admin = (actors[name] for name in ("owner", "other", "admin"))
+    extra, _ = seed(backend)
+    borrower_c, waiter_1, waiter_2 = (extra[name] for name in ("owner", "other", "admin"))
+    movie_id, data = movie["id"], {"movie_id": movie["id"]}
+    bluray = _add_copy(backend, movie_id, support="blu-ray", location="B")
+    vhs = _add_copy(backend, movie_id, support="vhs", location="C")
+    _add_copy(backend, movie_id, support="autre", condition="damaged", location="D")
+
+    def approve(loan, copy_id, ts):
+        body = {"copy_id": copy_id, "due_at": NOW + 60}
+        return service.approve(
+            admin[1], loan.body["id"], body, if_match=loan.headers["ETag"], timestamp=ts
+        )
+
+    def return_copy(loan, ts):
+        return service.return_loan(
+            admin[1], loan.body["id"], if_match=loan.headers["ETag"], timestamp=ts
+        )
+
+    active_a = _open_active_loan(service, admin[1], borrower_a[1], movie_id, dvd["id"])
+    active_b = _open_active_loan(service, admin[1], borrower_b[1], movie_id, bluray["id"])
+    active_c = _open_active_loan(service, admin[1], borrower_c[1], movie_id, vhs["id"])
+    r1 = service.create_reservation(waiter_1[1], data, timestamp=NOW)
+    r2 = service.create_reservation(waiter_2[1], data, timestamp=NOW)
+    r1_id, r2_id = r1.body["id"], r2.body["id"]
+    assert r1.status == r2.status == 201 and r1.body["sequence"] < r2.body["sequence"]
+
+    # Returns with free <= reserved keep former borrower A blocked behind the FIFO queue.
+    ret_a = return_copy(active_a, NOW + 1)
+    assert ret_a.status == 200 and ret_a.body["status"] == "returned"
+    resume_a = service.request_loan(borrower_a[1], data, timestamp=NOW + 1)
+    assert resume_a.status == 201 and resume_a.body["id"] != active_a.body["id"]
+    assert approve(resume_a, dvd["id"], NOW + 1).error["code"] == "reservation_priority"
+    assert return_copy(active_b, NOW + 2).status == 200
+    assert approve(resume_a, dvd["id"], NOW + 2).error["code"] == "reservation_priority"
+
+    # Third return opens real surplus (free=3 > reserved=2); damaged excluded, rank 2 blocked.
+    assert return_copy(active_c, NOW + 3).status == 200
+    stock = service.availability(
+        [("movie_id", movie_id), ("include", "copy-stock")], timestamp=NOW + 3
+    ).body
+    assert (stock["free"], stock["reserved"], stock["available"]) == (3, 2, 1)
+    assert stock["free_copy_ids"] == sorted([dvd["id"], bluray["id"], vhs["id"]])
+    blocked = service.create_reservation(borrower_b[1], data, timestamp=NOW + 3)
+    assert blocked.status == 409 and blocked.error["code"] == "copy_available"
+    loan_w2 = service.request_loan(waiter_2[1], data, timestamp=NOW + 3)
+    assert loan_w2.status == 201
+    assert service.options(admin[1], loan_w2.body["id"], timestamp=NOW + 3).body["copies"] == []
+    assert approve(loan_w2, vhs["id"], NOW + 3).error["code"] == "reservation_priority"
+
+    # Non-queued borrower A consumes surplus on vhs without altering FIFO order or identities.
+    opts_a = service.options(admin[1], resume_a.body["id"], timestamp=NOW + 4).body["copies"]
+    assert {row["id"] for row in opts_a} == {dvd["id"], bluray["id"], vhs["id"]}
+    approved_a = approve(resume_a, vhs["id"], NOW + 4)
+    assert approved_a.status == 200 and approved_a.body["copy_id"] == vhs["id"]
+    listing = service.reservations(admin[1], [("movie_id", movie_id)], timestamp=NOW + 4).body
+    assert listing["positions"] == {r1_id: 1, r2_id: 2} and listing["ready_ids"] == [r1_id]
+    assert service.availability([("movie_id", movie_id)], timestamp=NOW + 4).body["available"] == 0
+
+    # Remaining free copies fulfill FIFO heads in strict sequence order.
+    loan_w1 = service.request_loan(waiter_1[1], data, timestamp=NOW + 5)
+    assert approve(loan_w1, dvd["id"], NOW + 5).body["copy_id"] == dvd["id"]
+    opts_w2 = service.options(admin[1], loan_w2.body["id"], timestamp=NOW + 5).body["copies"]
+    assert [row["id"] for row in opts_w2] == [bluray["id"]]
+    assert approve(loan_w2, bluray["id"], NOW + 6).body["copy_id"] == bluray["id"]
+    for token, res, loan in ((waiter_1[1], r1, loan_w1), (waiter_2[1], r2, loan_w2)):
+        done = service.reservation(token, res.body["id"], timestamp=NOW + 6).body
+        assert done["status"] == "fulfilled" and done["loan_id"] == loan.body["id"]
+        assert done["sequence"] == res.body["sequence"]
+    return {"return_surplus_fifo_stability": "passed"}
+
+
+def exercise_return_expired_head_fifo_promotion(backend):
+    service = implementation()(backend)
+    actors, movie, dvd = lending_fixture(backend)
+    borrower_a, waiter_1, admin = (actors[name] for name in ("owner", "other", "admin"))
+    extra, _ = seed(backend)
+    borrower_b, waiter_2 = extra["owner"], extra["other"]
+    movie_id, data = movie["id"], {"movie_id": movie["id"]}
+    bluray = _add_copy(backend, movie_id, support="blu-ray", location="B")
+    active_a = _open_active_loan(service, admin[1], borrower_a[1], movie_id, dvd["id"])
+    _open_active_loan(service, admin[1], borrower_b[1], movie_id, bluray["id"])
+
+    def seed_waiting(user_id, expires_at):
+        entry = {
+            "id": str(uuid.uuid4()),
+            "movie_id": movie_id,
+            "user_id": user_id,
+            "status": "waiting",
+            "sequence": 0,
+            "created_at": NOW,
+            "expires_at": expires_at,
+            "closed_at": None,
+            "loan_id": None,
+        }
+        backend.run(
+            lambda work: (
+                entry.update(sequence=work.revision),
+                work.circulation.insert_reservation(entry),
+            )
+        )
+        return entry
+
+    r1, r2 = seed_waiting(waiter_1[0], NOW + 10), seed_waiting(waiter_2[0], NOW + 50)
+    r1_id, r2_id = r1["id"], r2["id"]
+    assert r1["sequence"] < r2["sequence"]
+
+    # At r1's expiration instant, return, availability and request_loan do not mutate storage.
+    ret_a = service.return_loan(
+        admin[1], active_a.body["id"], if_match=active_a.headers["ETag"], timestamp=NOW + 10
+    )
+    assert ret_a.status == 200 and ret_a.body["status"] == "returned"
+    stock = service.availability(
+        [("movie_id", movie_id), ("include", "copy-stock")], timestamp=NOW + 10
+    ).body
+    assert (stock["free"], stock["reserved"], stock["available"]) == (1, 1, 0)
+    assert stock["free_copy_ids"] == [dvd["id"]]
+    loan_w2 = service.request_loan(waiter_2[1], data, timestamp=NOW + 10)
+    assert loan_w2.status == 201
+    assert backend.query(lambda work: work.circulation.reservation(r1_id))["status"] == "waiting"
+
+    # options expires r1, promotes r2 to FIFO head, and exposes dvd for approval.
+    opts_w2 = service.options(admin[1], loan_w2.body["id"], timestamp=NOW + 10)
+    assert opts_w2.status == 200 and [row["id"] for row in opts_w2.body["copies"]] == [dvd["id"]]
+    r1_exp = backend.query(lambda work: work.circulation.reservation(r1_id))
+    assert (r1_exp["status"], r1_exp["closed_at"], r1_exp["loan_id"], r1_exp["sequence"]) == (
+        "expired",
+        NOW + 10,
+        None,
+        r1["sequence"],
+    )
+    listing = service.reservations(admin[1], [("movie_id", movie_id)], timestamp=NOW + 10).body
+    assert listing["positions"] == {r2_id: 1} and listing["ready_ids"] == [r2_id]
+    approved = service.approve(
+        admin[1],
+        loan_w2.body["id"],
+        {"copy_id": dvd["id"], "due_at": NOW + 60},
+        if_match=loan_w2.headers["ETag"],
+        timestamp=NOW + 10,
+    )
+    assert approved.status == 200 and approved.body["copy_id"] == dvd["id"]
+    r2_done = service.reservation(waiter_2[1], r2_id, timestamp=NOW + 10).body
+    assert (r2_done["status"], r2_done["loan_id"], r2_done["closed_at"], r2_done["sequence"]) == (
+        "fulfilled",
+        loan_w2.body["id"],
+        NOW + 10,
+        r2["sequence"],
+    )
+    return {"return_expired_head_fifo_promotion": "passed"}
+
+
 class CirculationServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -171,6 +348,14 @@ class CirculationServiceTests(unittest.TestCase):
         self.assertEqual(
             exercise_circulation_commands(self.backend)["circulation_service"], "passed"
         )
+
+    def test_return_surplus_preserves_fifo_priority_on_real_json_file(self):
+        result = exercise_return_surplus_fifo_stability(self.backend)
+        self.assertEqual(result["return_surplus_fifo_stability"], "passed")
+
+    def test_return_expired_head_promotes_next_waiter_on_real_json_file(self):
+        result = exercise_return_expired_head_fifo_promotion(self.backend)
+        self.assertEqual(result["return_expired_head_fifo_promotion"], "passed")
 
     def test_expiration_commits_with_normal_refusal_but_rolls_back_with_payload_exception(self):
         service = implementation()(self.backend)
@@ -266,6 +451,8 @@ def exercise_circulation_service(database, *, observer=None, process_config=None
         "commands": verify_circulation_trace(observer),
     }
     for exercise in (
+        exercise_return_surplus_fifo_stability,
+        exercise_return_expired_head_fifo_promotion,
         exercise_expiration_integrity,
         exercise_receipt_integrity,
         exercise_reference_integrity,

@@ -211,3 +211,33 @@ par injection de test : une exécution du corps, deux tentatives du même commit
 puis reçu retrouvé sans doublon. Ce n’est pas une panne réseau réelle. Les résultats
 natifs doivent être rattachés au snapshot effectivement exécuté ; les tests locaux
 sans serveur et les outils privés de mission ne remplacent pas ce gate public.
+
+## Scénarios déterministes de restitution, surplus et expiration
+
+Deux scénarios partagés JSON/Mongo complètent
+[test_circulation_service.py](../tests/test_circulation_service.py)
+(`CirculationServiceTests` sur fichier JSON réel et `exercise_circulation_service`
+sur `MongoPersistence`) :
+
+- **`exercise_return_surplus_fifo_stability`**
+  (`test_return_surplus_preserves_fifo_priority_on_real_json_file`) : trois
+  exemplaires en bon état (`dvd`, `blu-ray`, `vhs`), un exemplaire abîmé exclu et
+  deux réservataires FIFO. Vérifie qu’un ancien emprunteur reste bloqué par
+  `reservation_priority` tant que `free <= reserved`, qu’une troisième restitution
+  ouvre un surplus réel (`free=3`, `reserved=2`, `available=1`, `copy_available`
+  sur nouvelle réservation) sans débloquer le rang 2, puis que l’emprunteur hors
+  file consomme ce surplus sans modifier identités, séquences ni ordre FIFO avant
+  l’attribution ordonnée des copies restantes.
+- **`exercise_return_expired_head_fifo_promotion`**
+  (`test_return_expired_head_promotes_next_waiter_on_real_json_file`) : deux
+  exemplaires et deux réservations à échéances échelonnées (`NOW + 10`, `NOW + 50`).
+  À `NOW + 10`, vérifie que `return_loan`, `availability` et `request_loan` laissent
+  la tête échue à `waiting` en stockage (tout en l’excluant du calcul `reserved`),
+  puis que `options` expire la tête (`expired`, `closed_at=NOW + 10`, séquence
+  préservée), promeut le suivant en tête et permet son approbation finale (`fulfilled`).
+
+Commande locale ciblée sur fichier JSON réel (sans MongoDB natif) :
+
+```text
+.venv\Scripts\python.exe -m pytest -q tests/test_circulation_service.py
+```
