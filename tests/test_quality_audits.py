@@ -13,12 +13,21 @@ def test_audit_child_output_is_utf8_even_with_legacy_parent_encoding(monkeypatch
     monkeypatch.setattr(
         audit_dependencies, "__file__", str(tmp_path / "scripts/audit_dependencies.py")
     )
+    for filename in audit_dependencies.FILENAMES:
+        (tmp_path / filename).write_text("fixture-package==1.0\n", encoding="utf-8")
     monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
     original_run = subprocess.run
+    valid_report = json.dumps(
+        {"dependencies": [{"name": "fixture-package", "version": "1.0", "vulns": []}]}
+    )
 
     def diagnostic_child(command, **kwargs):
         return original_run(
-            [sys.executable, "-c", "import sys; sys.stderr.write(chr(232)); print('{}')"],
+            [
+                sys.executable,
+                "-c",
+                f"import sys; sys.stderr.write(chr(232)); print({valid_report!r})",
+            ],
             **kwargs,
         )
 
