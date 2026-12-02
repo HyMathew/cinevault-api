@@ -3,6 +3,7 @@
 from ..catalogue_query import parse_movie_query, query_values
 from .catalogue import canonical_identity, missing
 from .catalogue_model import etag, resource
+from .circulation import inventory_stock
 from .results import ServiceResult
 
 
@@ -43,7 +44,9 @@ class PublicCatalogueService:
 
         return self._persistence.query(read)
 
-    def _entity(self, kind, identity, *, include_related=False):
+    def _entity(
+        self, kind, identity, *, include_related=False, include_dossier=False, timestamp=None
+    ):
         def read(work):
             if not canonical_identity(identity):
                 return missing()
@@ -51,20 +54,45 @@ class PublicCatalogueService:
             if entity is None:
                 return missing()
             body = resource(entity)
-            transport_version = body["_etag"]
-            if include_related:
+            if include_related or include_dossier:
                 body["related"] = [
                     related_summary(entity, other)
                     for other in work.catalogue.related_movies(entity)
                 ]
-                # The optional representation changes when another film is edited.
-                transport_version = etag(body)
+            if include_dossier:
+                records = sorted(
+                    work.catalogue.copies_for_movie(identity), key=lambda row: row["id"]
+                )
+                body["copies"] = [resource(row) for row in records]
+                stock = inventory_stock(work, identity, records, timestamp)
+                body["availability"] = {
+                    "movie_id": identity,
+                    **{
+                        key: stock[key]
+                        for key in (
+                            "total",
+                            "loaned",
+                            "free",
+                            "reserved",
+                            "available",
+                            "free_copy_ids",
+                        )
+                    },
+                }
+            # The optional representation includes state beyond the film's own version.
+            transport_version = etag(body) if include_related or include_dossier else body["_etag"]
             return ServiceResult(200, body=body, headers={"ETag": transport_version})
 
         return self._persistence.query(read)
 
-    def movie(self, identity, *, include_related=False):
-        return self._entity("movie", identity, include_related=include_related)
+    def movie(self, identity, *, include_related=False, include_dossier=False, timestamp=None):
+        return self._entity(
+            "movie",
+            identity,
+            include_related=include_related,
+            include_dossier=include_dossier,
+            timestamp=timestamp,
+        )
 
     def copy(self, identity):
         return self._entity("copy", identity)

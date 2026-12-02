@@ -24,6 +24,24 @@ from .receipts import RECEIPT_CAPACITY, RECEIPT_TTL, cached_problem, key_digest
 from .results import ServiceResult, failure
 
 
+def inventory_stock(work, movie_id, records, timestamp):
+    """Compute stock for copies already read inside the same unit of work."""
+    active = work.circulation.active_copy_ids(movie_id)
+    free = sorted(
+        row["id"] for row in records if row["id"] not in active and row["condition"] != "damaged"
+    )
+    waiting = work.circulation.queue_facts(movie_id, timestamp)["total"]
+    return {
+        "total": len(records),
+        "loaned": len(active),
+        "free": len(free),
+        "reserved": waiting,
+        "available": available_after_reservations(len(free), waiting),
+        "free_copy_ids": free,
+        "loaned_copy_ids": sorted(active),
+    }
+
+
 def expire_waiting(work, timestamp, namespace):
     for batch in work.circulation.expired_batches(timestamp):
         events = []

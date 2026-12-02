@@ -67,6 +67,46 @@ def test_movie_related_projection_has_its_own_representation_version(enterprise)
     assert path.read_bytes() == before
 
 
+def test_public_dossier_projection_preserves_existing_http_and_private_boundaries(enterprise):
+    from uuid import uuid4
+
+    client, path, auth = manager(enterprise)
+    movie = client.post("/api/v1/movies", headers=auth, json={**MOVIE, "initial_copy": COPY}).json
+    peer = client.post("/api/v1/movies", headers=auth, json={**MOVIE, "title": "Arrival"}).json
+    endpoint = "/api/v1/movies/" + movie["id"]
+    before = path.read_bytes()
+    ordinary = client.get(endpoint)
+    related = client.get(endpoint + "?include=related")
+    dossier = client.get(endpoint + "?include=dossier")
+    copies = client.get("/api/v1/copies", query_string={"movie_id": movie["id"]}).json["copies"]
+    assert dossier.status_code == ordinary.status_code == related.status_code == 200
+    assert dossier.headers["Cache-Control"] == "no-store"
+    assert dossier.json == {
+        **related.json,
+        "copies": copies,
+        "availability": {
+            "movie_id": movie["id"],
+            "total": 1,
+            "loaned": 0,
+            "free": 1,
+            "reserved": 0,
+            "available": 1,
+            "free_copy_ids": [copies[0]["id"]],
+        },
+    }
+    assert dossier.json["related"][0]["id"] == peer["id"]
+    assert dossier.json["_etag"] == ordinary.headers["ETag"]
+    assert dossier.headers["ETag"] != related.headers["ETag"] != ordinary.headers["ETag"]
+    assert client.get(endpoint + "?include=unknown").json["error"]["fields"] == {
+        "include": "Projection inconnue."
+    }
+    for invalid in ("?include=dossier&include=related", "?include=dossier&unknown=1"):
+        assert client.get(endpoint + invalid).status_code == 422
+    for identity in ("not-uuid", str(uuid4())):
+        assert client.get("/api/v1/movies/" + identity + "?include=dossier").status_code == 404
+    assert path.read_bytes() == before
+
+
 def test_optimistic_concurrency_and_explicit_copy_deletion(enterprise):
     client, path, auth = manager(enterprise)
     movie = client.post("/api/v1/movies", headers=auth, json={**MOVIE, "initial_copy": COPY}).json
@@ -193,7 +233,20 @@ def test_catalogue_responses_match_openapi_schemas(enterprise):
     for route, name in [
         ("/api/v1/movies", "MovieList"),
         ("/api/v1/movies/" + movie["id"], "Movie"),
+        ("/api/v1/movies/" + movie["id"] + "?include=dossier", "Movie"),
         ("/api/v1/copies", "CopyList"),
     ]:
         schema = {"$ref": "#/components/schemas/" + name, "components": spec["components"]}
         Draft202012Validator(schema).validate(client.get(route).json)
+
+    dossier = client.get("/api/v1/movies/" + movie["id"] + "?include=dossier").json
+    validator = Draft202012Validator(
+        {"$ref": "#/components/schemas/Movie", "components": spec["components"]}
+    )
+    for key in ("related", "copies", "availability"):
+        invalid = {name: value for name, value in dossier.items() if name != key}
+        assert not validator.is_valid(invalid)
+    invalid_stock = {
+        key: value for key, value in dossier["availability"].items() if key != "free_copy_ids"
+    }
+    assert not validator.is_valid({**dossier, "availability": invalid_stock})

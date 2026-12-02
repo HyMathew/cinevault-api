@@ -903,10 +903,10 @@
           {
             "name": "include",
             "in": "query",
-            "description": "Ajoute les films apparentés, calculés à partir des métadonnées publiques.",
+            "description": "related ajoute les films apparentés. dossier ajoute aussi les exemplaires et le stock public au même instantané.",
             "schema": {
               "type": "string",
-              "enum": ["related"]
+              "enum": ["related", "dossier"]
             }
           }
         ],
@@ -946,7 +946,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "description": "Version de la représentation. Avec include=related, utiliser le champ _etag du film pour If-Match."
+                "description": "Version de la représentation entière. Avec include=related ou include=dossier, utiliser le champ _etag du film pour If-Match."
               }
             }
           }
@@ -3460,6 +3460,10 @@
           "genres",
           "_etag"
         ],
+        "dependentRequired": {
+          "copies": ["related", "availability"],
+          "availability": ["related", "copies"]
+        },
         "properties": {
           "id": {
             "$ref": "#/components/schemas/Stored_id"
@@ -3503,7 +3507,7 @@
           "related": {
             "type": "array",
             "maxItems": 4,
-            "description": "Présent uniquement sur une lecture avec include=related.",
+            "description": "Présent uniquement sur une lecture avec include=related ou include=dossier.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -3517,6 +3521,16 @@
                 "same_director": {"type": "boolean"}
               }
             }
+          },
+          "copies": {
+            "description": "Présent uniquement et obligatoirement avec include=dossier. Exemplaires publics ordonnés par identifiant.",
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/Copy"}
+          },
+          "availability": {
+            "description": "Présent uniquement et obligatoirement avec include=dossier. Stock public du même instantané, free_copy_ids toujours présent.",
+            "$ref": "#/components/schemas/Availability",
+            "required": ["free_copy_ids"]
           },
           "_etag": {
             "type": "string",
@@ -4957,7 +4971,7 @@
           "free_copy_ids": {
             "type": "array",
             "uniqueItems": true,
-            "description": "Présent pour include=copy-stock. Identifiants publics des copies en bon état ou état inconnu sans prêt actif. La file ne désigne aucune de ces copies.",
+            "description": "Présent pour include=copy-stock ou dans include=dossier. Identifiants publics des copies en bon état ou état inconnu sans prêt actif. La file ne désigne aucune de ces copies.",
             "items": {
               "$ref": "#/components/schemas/Stored_id"
             }

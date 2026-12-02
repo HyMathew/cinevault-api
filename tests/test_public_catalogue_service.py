@@ -327,6 +327,133 @@ def exercise_catalogue_availability(backend, *, observer=None):
     }
 
 
+def exercise_public_dossier(backend, *, observer=None):
+    from app.services.copies import CopyService
+
+    catalogue = service_type()(backend)
+    circulation = implementation()(backend)
+    copies = CopyService(backend)
+    actors, film = seed(backend)
+    owner, other, admin = (actors[name][1] for name in ("owner", "other", "admin"))
+    film_id = film["id"]
+    editions = [
+        {"id": str(uuid.uuid4()), "label": "Édition A", "support": "dvd"},
+        {"id": str(uuid.uuid4()), "label": "Édition B", "support": "blu-ray"},
+    ]
+    backend.run(lambda work: work.catalogue.save_movie({**film, "editions": editions}))
+    ordinary = catalogue.movie(film_id).body
+
+    def check(timestamp, *, records, free, loaned, reserved):
+        before = backend.query(lambda work: work.revision)
+        if observer is not None:
+            observer.clear()
+        response = catalogue.movie(film_id, include_dossier=True, timestamp=timestamp)
+        assert response.status == 200
+        assert response.body == {
+            **ordinary,
+            "related": catalogue_related,
+            "copies": sorted(records, key=lambda row: row["id"]),
+            "availability": {
+                "movie_id": film_id,
+                "total": len(records),
+                "loaned": loaned,
+                "free": len(free),
+                "reserved": reserved,
+                "available": max(0, len(free) - reserved),
+                "free_copy_ids": sorted(free),
+            },
+        }
+        assert response.body["_etag"] == ordinary["_etag"]
+        assert response.headers["ETag"] != ordinary["_etag"]
+        if observer is not None:
+            assert observer
+            assert all(
+                command in {"find", "aggregate"}
+                and collection in {"coordination", "movies", "copies", "loans", "reservations"}
+                for command, collection in observer
+            )
+        assert backend.query(lambda work: work.revision) == before
+        standalone = circulation.availability(
+            [("movie_id", film_id), ("include", "copy-stock")], timestamp=timestamp
+        )
+        assert standalone.body == response.body["availability"]
+        return response.headers["ETag"]
+
+    catalogue_related = catalogue.movie(film_id, include_related=True).body["related"]
+    empty = check(NOW, records=[], free=[], loaned=0, reserved=0)
+    original = copies.create(
+        admin,
+        {
+            "movie_id": film_id,
+            "support": "dvd",
+            "location": "Casier",
+            "condition": "damaged",
+            "edition_id": editions[0]["id"],
+        },
+        timestamp=NOW,
+    )
+    assert original.status == 201
+    damaged = check(NOW, records=[original.body], free=[], loaned=0, reserved=0)
+    assert damaged != empty
+    reassigned = copies.replace(
+        admin,
+        original.body["id"],
+        {
+            "support": "blu-ray",
+            "location": "Casier",
+            "condition": "good",
+            "edition_id": editions[1]["id"],
+        },
+        if_match=original.body["_etag"],
+        timestamp=NOW,
+    )
+    assert reassigned.status == 200 and reassigned.body["id"] == original.body["id"]
+    available_copy = reassigned.body
+    available_id = available_copy["id"]
+    available = check(NOW, records=[available_copy], free=[available_id], loaned=0, reserved=0)
+    assert available != damaged
+
+    requested = circulation.request_loan(owner, {"movie_id": film_id}, timestamp=NOW)
+    assert requested.status == 201
+    active = circulation.approve(
+        admin,
+        requested.body["id"],
+        {"copy_id": available_id, "due_at": NOW + 60},
+        if_match=requested.headers["ETag"],
+        timestamp=NOW,
+    )
+    assert active.status == 200
+    occupied = check(NOW, records=[available_copy], free=[], loaned=1, reserved=0)
+    assert occupied != available
+    waiting = circulation.create_reservation(other, {"movie_id": film_id}, timestamp=NOW)
+    assert waiting.status == 201
+    queued = check(NOW, records=[available_copy], free=[], loaned=1, reserved=1)
+    assert queued != occupied
+    returned = circulation.return_loan(
+        admin, active.body["id"], if_match=active.headers["ETag"], timestamp=NOW + 1
+    )
+    assert returned.status == 200
+    reserved = check(
+        waiting.body["expires_at"] - 1,
+        records=[available_copy],
+        free=[available_id],
+        loaned=0,
+        reserved=1,
+    )
+    assert reserved != queued
+    expired = check(
+        waiting.body["expires_at"],
+        records=[available_copy],
+        free=[available_id],
+        loaned=0,
+        reserved=0,
+    )
+    assert expired == available
+    assert catalogue.movie("not-uuid", include_dossier=True, timestamp=NOW).status == 404
+    assert catalogue.movie(str(uuid.uuid4()), include_dossier=True, timestamp=NOW).status == 404
+    return {"public_dossier": "passed", "edition_reassignment": True, "fifo_expiry_boundary": True}
+
+
 def exercise_related_movies(backend, *, observer=None):
     service = service_type()(backend)
     genre = uuid.uuid4().hex
@@ -413,6 +540,9 @@ class PublicCatalogueServiceTests(unittest.TestCase):
             exercise_catalogue_availability(self.backend)["catalogue_availability"], "passed"
         )
 
+    def test_public_dossier_stock_and_editions_on_real_json(self):
+        self.assertEqual(exercise_public_dossier(self.backend)["public_dossier"], "passed")
+
     def test_native_trace_rejects_mutations_and_private_collection_reads(self):
         for events in (
             [("find", "users")],
@@ -489,6 +619,7 @@ def exercise_public_catalogue_service(database, *, observer=None):
     result = exercise_public_queries(MongoPersistence(database), observer=observer)
     result.update(exercise_catalogue_availability(MongoPersistence(database), observer=observer))
     result.update(exercise_related_movies(MongoPersistence(database), observer=observer))
+    result.update(exercise_public_dossier(MongoPersistence(database), observer=observer))
     raw = database.movies.find_one({"_id": result.pop("_fixture_movie_id")})
     invalid = {**raw, "_id": str(uuid.uuid4())}
     invalid.pop("search_key")
@@ -615,5 +746,9 @@ def test_public_http_uses_query_ports_without_legacy_read_or_mutation(tmp_path, 
         response = client.get(endpoint)
         assert response.status_code == 200 and response.headers["ETag"] == response.json["_etag"]
     assert len(client.get("/api/v1/copies").json["copies"]) == 3
-    assert observed == [200, 200, 200, 200, 200]
+    projected = client.get("/api/v1/movies/" + movie_id, query_string={"include": "dossier"})
+    assert projected.status_code == 200
+    assert projected.json["availability"]["total"] == 2
+    assert len(projected.json["copies"]) == 2
+    assert observed == [200, 200, 200, 200, 200, 200]
     assert path.read_bytes() == before

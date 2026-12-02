@@ -72,9 +72,11 @@ def get_movie(movie_id):
         if "include" not in request.args:
             return public_catalogue_service().movie(movie_id)
         values = query_values(list(request.args.items(multi=True)), {"include"})
-        if values["include"] != "related":
-            raise ValidationError({"include": "Projection inconnue."})
-        return public_catalogue_service().movie(movie_id, include_related=True)
+        if values["include"] == "related":
+            return public_catalogue_service().movie(movie_id, include_related=True)
+        if values["include"] == "dossier":
+            return public_catalogue_service().movie(movie_id, include_dossier=True, timestamp=now())
+        raise ValidationError({"include": "Projection inconnue."})
 
     return run_service(selected_movie)
 

@@ -11,6 +11,7 @@ from ..validation import ValidationError, is_unicode
 from .authentication import authenticated, authenticated_query
 from .catalogue import canonical_identity, missing, version_problem
 from .catalogue_model import copy_data, etag, resource
+from .circulation import inventory_stock
 from .receipts import RECEIPT_CAPACITY, RECEIPT_TTL, cached_problem, key_digest
 from .results import ServiceResult, failure
 
@@ -113,27 +114,12 @@ class CopyService:
             if movie is None:
                 return missing()
             records = sorted(work.catalogue.copies_for_movie(identity), key=lambda row: row["id"])
-            active = work.circulation.active_copy_ids(identity)
-            free = sorted(
-                row["id"]
-                for row in records
-                if row["id"] not in active and row["condition"] != "damaged"
-            )
-            waiting = work.circulation.queue_facts(identity, timestamp)["total"]
             return ServiceResult(
                 200,
                 body={
                     "movie": resource(movie),
                     "copies": [resource(row) for row in records],
-                    "stock": {
-                        "total": len(records),
-                        "loaned": len(active),
-                        "free": len(free),
-                        "reserved": waiting,
-                        "available": available_after_reservations(len(free), waiting),
-                        "free_copy_ids": free,
-                        "loaned_copy_ids": sorted(active),
-                    },
+                    "stock": inventory_stock(work, identity, records, timestamp),
                 },
             )
 
