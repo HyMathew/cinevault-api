@@ -17,7 +17,7 @@ from ..circulation_model import (
 from ..personal_model import make_event
 from ..receipt_storage import digest
 from ..validation import ValidationError
-from .authentication import authenticated, public_profile
+from .authentication import authenticated, authenticated_at, public_profile
 from .catalogue import canonical_identity, missing, version_problem
 from .catalogue_model import etag, resource
 from .receipts import RECEIPT_CAPACITY, RECEIPT_TTL, cached_problem, key_digest
@@ -76,6 +76,14 @@ class CirculationService:
     def _authenticated(self, token, timestamp, operation):
         return authenticated(
             self._persistence, token, timestamp, lambda work, user, session: operation(work, user)
+        )
+
+    def _authenticated_at(self, token, time_source, operation):
+        return authenticated_at(
+            self._persistence,
+            token,
+            time_source,
+            lambda work, user, _session, timestamp: operation(work, user, timestamp),
         )
 
     @staticmethod
@@ -221,11 +229,11 @@ class CirculationService:
         return self._authenticated(token, timestamp, create)
 
     def loan(self, token, identity, *, timestamp):
-        def read(work, user):
+        def read(work, user, _timestamp):
             entity = self._visible(work, user, identity, "loan")
             return missing() if entity is None else represented(entity)
 
-        return self._authenticated(token, timestamp, read)
+        return self._authenticated_at(token, timestamp, read)
 
     def loans(self, token, parameters, *, timestamp):
         parameters = copy.deepcopy(parameters)
@@ -264,7 +272,7 @@ class CirculationService:
         namespace = uuid.uuid4()
         approved_id, fulfilled_id = str(uuid.uuid4()), str(uuid.uuid4())
 
-        def approve(work, user):
+        def approve(work, user, timestamp):
             if user["role"] not in MANAGERS:
                 return forbidden()
             expire_waiting(work, timestamp, namespace)
@@ -326,12 +334,12 @@ class CirculationService:
             )
             return represented(loan)
 
-        return self._authenticated(token, timestamp, approve)
+        return self._authenticated_at(token, timestamp, approve)
 
     def options(self, token, identity, *, timestamp):
         namespace = uuid.uuid4()
 
-        def read(work, user):
+        def read(work, user, timestamp):
             if user["role"] not in MANAGERS:
                 return forbidden()
             expire_waiting(work, timestamp, namespace)
@@ -349,7 +357,7 @@ class CirculationService:
                 200, body={"loan_id": identity, "copies": [resource(row) for row in rows]}
             )
 
-        return self._authenticated(token, timestamp, read)
+        return self._authenticated_at(token, timestamp, read)
 
     def return_loan(self, token, identity, *, if_match, timestamp, body=b""):
         event_id = str(uuid.uuid4())

@@ -45,12 +45,11 @@ def list_loans():
 
 @bp.get("/loans/<loan_id>")
 def get_loan(loan_id):
-    return run_service(lambda: service().loan(bearer(), loan_id, timestamp=now()))
+    return run_service(lambda: service().loan(bearer(), loan_id, timestamp=now))
 
 
 @bp.post("/loans/<loan_id>/approve")
 def approve_loan(loan_id):
-    timestamp = now()
     body = capture_body()
     return run_service(
         lambda: service().approve(
@@ -58,14 +57,14 @@ def approve_loan(loan_id):
             loan_id,
             body,
             if_match=request.headers.get("If-Match"),
-            timestamp=timestamp,
+            timestamp=now,
         )
     )
 
 
 @bp.get("/loans/<loan_id>/options")
 def loan_options(loan_id):
-    return run_service(lambda: service().options(bearer(), loan_id, timestamp=now()))
+    return run_service(lambda: service().options(bearer(), loan_id, timestamp=now))
 
 
 @bp.post("/loans/<loan_id>/return")

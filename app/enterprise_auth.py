@@ -233,7 +233,7 @@ def login():
 
 @bp.get("/me")
 def me():
-    return render_service(lambda service: service.me(bearer(), timestamp=now()))
+    return render_service(lambda service: service.me(bearer(), timestamp=now))
 
 
 @bp.patch("/me")

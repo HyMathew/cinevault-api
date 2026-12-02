@@ -101,12 +101,13 @@ def record_failed_attempts(work, existing, keys, timestamp):
         )
 
 
-def _session_identity(work, digest, timestamp):
+def _session_identity(work, digest, time_source):
     session = work.sessions.by_token_hash(digest)
     user = work.accounts.get(session["user_id"]) if session is not None else None
+    timestamp = time_source() if callable(time_source) else time_source
     if not session_is_current(session, user, timestamp):
         raise InvalidSession()
-    return user, session
+    return user, session, timestamp
 
 
 def authenticated_query(persistence, token, timestamp, operation):
@@ -116,7 +117,7 @@ def authenticated_query(persistence, token, timestamp, operation):
         return unauthorized()
 
     def read(work):
-        user, session = _session_identity(work, digest, timestamp)
+        user, session, _ = _session_identity(work, digest, timestamp)
         return operation(work, user, session)
 
     try:
@@ -142,14 +143,21 @@ def authenticated_read(persistence, token, timestamp, operation):
 
 def authenticated(persistence, token, timestamp, operation):
     """Read authority and touch the session in the same UoW as its business operation."""
+    return authenticated_at(
+        persistence, token, timestamp, lambda work, user, session, _: operation(work, user, session)
+    )
+
+
+def authenticated_at(persistence, token, time_source, operation):
+    """Resolve the current server time after reading session state in this transaction."""
     digest = token_digest(token)
     if digest is None:
         return unauthorized()
 
     def command(work):
-        user, session = _session_identity(work, digest, timestamp)
+        user, session, timestamp = _session_identity(work, digest, time_source)
         work.sessions.touch(session["id"], timestamp)
-        return operation(work, user, session)
+        return operation(work, user, session, timestamp)
 
     try:
         return persistence.run(command)
@@ -215,10 +223,11 @@ class AuthenticationService:
         return authenticated(self._persistence, token, timestamp, operation)
 
     def me(self, token, *, timestamp):
-        return self._protected(
+        return authenticated_at(
+            self._persistence,
             token,
             timestamp,
-            lambda work, user, session: ServiceResult(200, body=public_profile(user)),
+            lambda _work, user, _session, _timestamp: ServiceResult(200, body=public_profile(user)),
         )
 
     def update_me(self, token, display_name, *, timestamp):
