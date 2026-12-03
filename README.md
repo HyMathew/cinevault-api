@@ -11,6 +11,8 @@ L'application fonctionne selon **deux modes explicites** et mutuellement distinc
 
 > **Candidat universitaire** : [portail de livraison](https://hymathew.github.io/cinevault-infra-report/) · [preuves CI, RT0705 et Swarm](https://github.com/HyMathew/cinevault-infra-report/blob/quality/cinevault-v2/evidence/public/university-delivery-qualification-20261202.json). Runtime qualifié à [`e2c22dd`](https://github.com/HyMathew/cinevault-api/commit/e2c22dd24148ac38a3646e64b9fc35ee8b958ad2), [CI et image signée](https://github.com/HyMathew/cinevault-api/actions/runs/46986227928). Les mises à jour documentaires postérieures conservent le runtime et son digest.
 
+> **RC2 en préparation · Final Craft & Defense.** Le runtime API signé du RC1 reste la référence de la paire locale de revue. Le candidat [Web RC2](https://github.com/HyMathew/cinevault-web/tree/codex/final-craft-rc2-web) travaille les commandes et formulaires sans changer le contrat REST. Le [chantier réseau](https://github.com/HyMathew/cinevault-infra-report/tree/codex/final-craft-network) conserve l'API et MongoDB dans les réseaux privés. Ce suivi distingue la branche de revue du déploiement universitaire RC1.
+
 Pour les diagrammes détaillés (flux, modèle de données, machine à états des prêts/réservations, unité de travail et limites complètes), consulter [docs/architecture.md](docs/architecture.md).
 
 ## Les trois dépôts CineVault (`HyMathew`)
