@@ -10,7 +10,7 @@ CineVault sépare explicitement la présentation web, le tiers données/métier 
 |---|---|---|
 | [`HyMathew/cinevault-api`](https://github.com/HyMathew/cinevault-api) | Tiers données et logique métier (ce dépôt) | API REST Flask, validation stricte, authentification bearer, contrôle d'accès, catalogue, éditions physiques, exemplaires, collections privées, prêts/réservations FIFO, transfert JSON/CSV, statistiques/recommandations, métadonnées Wikidata/Commons opt-in, persistance JSON ou MongoDB et outils opérateur. |
 | [`HyMathew/cinevault-web`](https://github.com/HyMathew/cinevault-web) | Tiers présentation Flask/Jinja | Pages HTML, formulaires, cookies de session (`HttpOnly`, `SameSite=Lax`, `Secure` sous HTTPS), protection CSRF, relais du jeton bearer vers l'API, signature HMAC du contexte client (`X-CineVault-Client-*`) et téléchargements CSV/JSON. |
-| [`HyMathew/cinevault-infra`](https://github.com/HyMathew/cinevault-infra) | Infrastructure et assemblage | Compositions Docker Compose / déploiement multi-services, réseau privé applicatif, terminaison TLS amont, montage des volumes persistants et injection des fichiers secrets. |
+| [`HyMathew/cinevault-infra-report`](https://github.com/HyMathew/cinevault-infra-report) | Infrastructure et assemblage | Compositions Docker Compose / déploiement multi-services, réseau privé applicatif, terminaison TLS amont, montage des volumes persistants et injection des fichiers secrets. |
 
 L'application `cinevault-api` ne fournit pas de terminaison TLS intégrée et ne doit pas exposer son port HTTP (`8000`) sur un réseau non fiable. Le service web y accède sur le réseau privé géré par l'infrastructure.
 

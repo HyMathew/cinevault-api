@@ -9,6 +9,8 @@ L'application fonctionne selon **deux modes explicites** et mutuellement distinc
 
 > **Sécurité transport** : TLS n'est pas fourni par l'application. Ne pas exposer directement son port (`8000`) à un réseau non fiable ; le frontend y accède sur le réseau privé géré par l'infrastructure.
 
+> **Candidat universitaire** : [portail de livraison](https://hymathew.github.io/cinevault-infra-report/) · [preuves CI, RT0705 et Swarm](https://github.com/HyMathew/cinevault-infra-report/blob/quality/cinevault-v2/evidence/public/university-delivery-qualification-20261202.json). Runtime qualifié à [`e2c22dd`](https://github.com/HyMathew/cinevault-api/commit/e2c22dd24148ac38a3646e64b9fc35ee8b958ad2), [CI et image signée](https://github.com/HyMathew/cinevault-api/actions/runs/46986227928). Les mises à jour documentaires postérieures conservent le runtime et son digest.
+
 Pour les diagrammes détaillés (flux, modèle de données, machine à états des prêts/réservations, unité de travail et limites complètes), consulter [docs/architecture.md](docs/architecture.md).
 
 ## Les trois dépôts CineVault (`HyMathew`)
@@ -17,7 +19,7 @@ Pour les diagrammes détaillés (flux, modèle de données, machine à états de
 |---|---|---|
 | [`HyMathew/cinevault-api`](https://github.com/HyMathew/cinevault-api) *(ce dépôt)* | Tiers données et règles métier | API REST Flask, contrats legacy et OpenAPI v1, validation, autorisation, transactions JSON v2 / MongoDB et outils opérateur CLI. |
 | [`HyMathew/cinevault-web`](https://github.com/HyMathew/cinevault-web) | Interface web Flask/Jinja | Vues HTML, formulaires, cookies de session (`HttpOnly`, `SameSite=Lax`, `Secure` sous HTTPS), protection CSRF, relais bearer et contexte client signé. |
-| [`HyMathew/cinevault-infra`](https://github.com/HyMathew/cinevault-infra) | Infrastructure et déploiement | Compositions multi-services, réseau privé interne, terminaison TLS, montage des volumes persistants et gestion des secrets hors dépôt. |
+| [`HyMathew/cinevault-infra-report`](https://github.com/HyMathew/cinevault-infra-report) | Infrastructure et déploiement | Compositions multi-services, réseau privé interne, terminaison TLS, montage des volumes persistants et gestion des secrets hors dépôt. |
 
 ```mermaid
 flowchart LR
@@ -224,4 +226,4 @@ Le projet reste en développement avant la remise finale : contrôles navigateur
 
 ## Licence et intégration
 
-Le code original et sa documentation sont sous [licence MIT](LICENSE). Les dépendances tierces et les médias référencés conservent leurs propres licences ; aucune affiche externe n'est embarquée dans ce dépôt. Le déploiement complet avec le frontend utilise les configurations du projet d'infrastructure CineVault ([`HyMathew/cinevault-infra`](https://github.com/HyMathew/cinevault-infra)). Les anciens journaux privés de développement ne sont pas une preuve publique ; les résultats CI doivent être rattachés à leur révision exacte.
+Le code original et sa documentation sont sous [licence MIT](LICENSE). Les dépendances tierces et les médias référencés conservent leurs propres licences ; aucune affiche externe n'est embarquée dans ce dépôt. Le déploiement complet avec le frontend utilise les configurations du projet d'infrastructure CineVault ([`HyMathew/cinevault-infra-report`](https://github.com/HyMathew/cinevault-infra-report)). Les anciens journaux privés de développement ne sont pas une preuve publique ; les résultats CI doivent être rattachés à leur révision exacte.
