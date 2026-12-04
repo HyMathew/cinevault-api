@@ -1,11 +1,11 @@
 # CineVault API
 
 > [!IMPORTANT]
-> **Livraison RT0705 RC2 publiée et déployée** — le 4 décembre 2026, la préversion `v2.1.0-rt0705.rc2` a été publiée sur les trois dépôts et qualifiée sur RemoteLabz (`cvdemo`, accès privé OpenVPN). Les preuves et la configuration de livraison sont rattachées aux révisions exactes.
+> **Livraison RT0705 RC3 publiée et déployée** — le 4 décembre 2026, la préversion `v2.1.0-rt0705.rc3` a été publiée sur les trois dépôts et qualifiée sur RemoteLabz (`cvdemo`, accès privé OpenVPN). Les preuves et la configuration de livraison sont rattachées aux révisions exactes.
 >
-> [Web RC2](https://github.com/HyMathew/cinevault-web/releases/tag/v2.1.0-rt0705.rc2) · [API RC2](https://github.com/HyMathew/cinevault-api/releases/tag/v2.1.0-rt0705.rc2) · [Infrastructure RC2](https://github.com/HyMathew/cinevault-infra-report/releases/tag/v2.1.0-rt0705.rc2) · [Manifeste de livraison](https://github.com/HyMathew/cinevault-infra-report/releases/download/v2.1.0-rt0705.rc2/delivery-manifest.json) · [Portail documentaire](https://hymathew.github.io/cinevault-infra-report/)
+> [Web RC3](https://github.com/HyMathew/cinevault-web/releases/tag/v2.1.0-rt0705.rc3) · [API RC3](https://github.com/HyMathew/cinevault-api/releases/tag/v2.1.0-rt0705.rc3) · [Infrastructure RC3](https://github.com/HyMathew/cinevault-infra-report/releases/tag/v2.1.0-rt0705.rc3) · [Manifeste de livraison](https://github.com/HyMathew/cinevault-infra-report/releases/download/v2.1.0-rt0705.rc3/delivery-manifest.json) · [Portail documentaire](https://hymathew.github.io/cinevault-infra-report/)
 >
-> La version stable historique [v1.0.0](https://github.com/HyMathew/cinevault-api/releases/tag/v1.0.0) est préservée. Les instructions ci-dessous décrivent le socle de cette branche par défaut (v1) ; pour reproduire RC2, partir des trois tags et des guides du portail. L'accès du professeur depuis son propre VPN n'a pas été vérifié indépendamment.
+> La version stable historique [v1.0.0](https://github.com/HyMathew/cinevault-api/releases/tag/v1.0.0) est préservée. Les instructions ci-dessous décrivent le socle de cette branche par défaut (v1) ; pour reproduire RC3, partir des trois tags et des guides du portail. L'accès du professeur depuis son propre VPN n'a pas été vérifié indépendamment.
 
 API Flask du tiers données de CineVault. Deux modes explicites : le catalogue pédagogique legacy, sans authentification par défaut, et Enterprise opt-in avec comptes, catalogue partagé, exemplaires, collections privées et prêts. Le stockage principal reste JSON. TLS n'est pas fourni par l'application : ne pas exposer directement son port à un réseau non fiable. Le frontend y accède sur le réseau privé de l'application.
 
@@ -25,7 +25,7 @@ Définir `ENTERPRISE_ENABLED=true`, `ENTERPRISE_DATA_FILE` vers un document v2 d
 - [Métadonnées Wikidata/Commons, cache et affiches](docs/metadata-contract.md).
 - [Spécification OpenAPI](docs/openapi-v1.json), schéma de stockage sous `schemas/`.
 
-Les décisions d'autorisation, les versions et les règles d'intégrité sont vérifiées sous le même verrou de transaction. Les appels externes sont effectués entre deux contrôles d'autorisation, hors verrou métier. Une seule réplique API détient ce fichier. Pour la livraison RC2, des contrôles navigateur, une qualification de l'infrastructure distribuée et des vérifications de sécurité ont été réalisés sur les révisions exactes précisées dans le manifeste de livraison.
+Les décisions d'autorisation, les versions et les règles d'intégrité sont vérifiées sous le même verrou de transaction. Les appels externes sont effectués entre deux contrôles d'autorisation, hors verrou métier. Une seule réplique API détient ce fichier. Pour la livraison RC3, des contrôles navigateur, une qualification de l'infrastructure distribuée et des vérifications de sécurité ont été réalisés sur les révisions exactes précisées dans le manifeste de livraison.
 
 ## Lancement et tests
 
@@ -56,7 +56,7 @@ Erreurs au format `{"error":{"code":"validation_error","message":"Données inval
 
 ## Stockage v2 et migration
 
-`app/storage_v2.py` et `app/migrate_v2.py` fournissent le document transactionnel versionné et sa migration. Les routes Enterprise sont raccordées à ce document ; le mode legacy conserve son fichier distinct et ses mutations ne sont permises que lorsque Enterprise est désactivé. Le schéma décrit comptes, sessions, compteurs anti-abus, films, exemplaires, collections, prêts, réservations, audit minimal et reçus de création d'exemplaire ou d'import. Les autres opérations mémorisées restent refusées jusqu'à leur implémentation. La validation Python contrôle aussi UTF-8, unicité, références, transitions cohérentes et dates, propriétés que le schéma seul ne garantit pas. Les exemples par type destinés à la qualification académique sont disponibles dans le [dépôt Infrastructure RC2](https://github.com/HyMathew/cinevault-infra-report/tree/v2.1.0-rt0705.rc2/docs/examples/academic-json).
+`app/storage_v2.py` et `app/migrate_v2.py` fournissent le document transactionnel versionné et sa migration. Les routes Enterprise sont raccordées à ce document ; le mode legacy conserve son fichier distinct et ses mutations ne sont permises que lorsque Enterprise est désactivé. Le schéma décrit comptes, sessions, compteurs anti-abus, films, exemplaires, collections, prêts, réservations, audit minimal et reçus de création d'exemplaire ou d'import. Les autres opérations mémorisées restent refusées jusqu'à leur implémentation. La validation Python contrôle aussi UTF-8, unicité, références, transitions cohérentes et dates, propriétés que le schéma seul ne garantit pas. Les exemples par type destinés à la qualification académique sont disponibles dans le [dépôt Infrastructure RC3](https://github.com/HyMathew/cinevault-infra-report/tree/v2.1.0-rt0705.rc3/docs/examples/academic-json).
 
 `V2Store(path).initialize()` crée explicitement un document vierge sans écraser une cible. `read()` refuse un fichier manquant ou invalide. `transact(callback)` verrouille, lit, appelle le traitement, valide l'ensemble, incrémente la révision et remplace atomiquement le document ; une exception avant remplacement laisse l'ancien contenu. Le callback ne doit pas faire d'I/O externe ni retenir de référence mutable ; toute règle métier future et autorisation devra être vérifiée dans cette même transaction. Le stockage est à instance API unique sur un seul volume local ; aucune réplication ou haute disponibilité.
 
