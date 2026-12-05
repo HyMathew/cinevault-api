@@ -8,8 +8,7 @@
 
 <!-- DELIVERY:START -->
 
-- **Livraison en service** — [RC3](https://github.com/HyMathew/cinevault-api/releases/tag/v2.1.0-rt0705.rc3) · [Web](https://github.com/HyMathew/cinevault-web/releases/tag/v2.1.0-rt0705.rc3) · [Infrastructure](https://github.com/HyMathew/cinevault-infra-report/releases/tag/v2.1.0-rt0705.rc3) · [Manifeste](https://github.com/HyMathew/cinevault-infra-report/releases/download/v2.1.0-rt0705.rc3/delivery-manifest.json)
-- **Candidat RC4 Auteur** — Révision API [`5208001`](https://github.com/HyMathew/cinevault-api/tree/5208001a2f2169e394828481d640fc03e823f68c) réutilisée à l'identique ; promotion opérationnelle du Web en attente
+- **Livraison en service** — [RC4 Auteur](https://github.com/HyMathew/cinevault-api/releases/tag/v2.1.0-rt0705.rc4) · [Web](https://github.com/HyMathew/cinevault-web/releases/tag/v2.1.0-rt0705.rc4) · [Infrastructure](https://github.com/HyMathew/cinevault-infra-report/releases/tag/v2.1.0-rt0705.rc4) · [Manifeste](https://github.com/HyMathew/cinevault-infra-report/releases/download/v2.1.0-rt0705.rc4/delivery-manifest.json)
 - **Image API attestée** — [Provenance CI](https://github.com/HyMathew/cinevault-api/actions/runs/46986227928) — source exécutable `e2c22dd`
 
 <!-- DELIVERY:END -->
