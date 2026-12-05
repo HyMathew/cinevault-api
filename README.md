@@ -4,16 +4,16 @@
 
 **Le tiers métier de CineVault.** Une API REST Flask qui sépare le catalogue, les comptes, la circulation des œuvres et la persistance. Elle constitue l’autorité pour les accès, les versions et les invariants métier du projet universitaire RT0705.
 
-[Contrats OpenAPI 3.1](https://github.com/HyMathew/cinevault-api/blob/5208001a2f2169e394828481d640fc03e823f68c/docs/openapi-v1.json) · [Service Web](https://github.com/HyMathew/cinevault-web) · [Infrastructure](https://github.com/HyMathew/cinevault-infra-report) · [Portail documentaire](https://hymathew.github.io/cinevault-infra-report/)
+[Contrats OpenAPI 3.1](https://github.com/HyMathew/cinevault-api/blob/5208001a2f2169e394828481d640fc03e823f68c/docs/openapi-v1.json) · [Guide évaluateur RT0705](https://hymathew.github.io/cinevault-infra-report/guides/evaluation-rt0705/) · [Portail documentaire](https://hymathew.github.io/cinevault-infra-report/)
 
 <!-- DELIVERY:START -->
 
-- **Livraison en service** — [RC4 Auteur](https://github.com/HyMathew/cinevault-api/releases/tag/v2.1.0-rt0705.rc4) · [Web](https://github.com/HyMathew/cinevault-web/releases/tag/v2.1.0-rt0705.rc4) · [Infrastructure](https://github.com/HyMathew/cinevault-infra-report/releases/tag/v2.1.0-rt0705.rc4) · [Manifeste](https://github.com/HyMathew/cinevault-infra-report/releases/download/v2.1.0-rt0705.rc4/delivery-manifest.json)
-- **Image API attestée** — [Provenance CI](https://github.com/HyMathew/cinevault-api/actions/runs/46986227928) — source exécutable `e2c22dd`
+- **Livraison universitaire Auteur v2.1.0** · [Release API](https://github.com/HyMathew/cinevault-api/releases/tag/v2.1.0) · [Sources API `5208001`](https://github.com/HyMathew/cinevault-api/tree/v2.1.0) · [Manifeste commun](https://github.com/HyMathew/cinevault-infra-report/releases/download/v2.1.0/delivery-manifest.json)
+- **Dépôts associés** · [Web v2.1.0](https://github.com/HyMathew/cinevault-web/releases/tag/v2.1.0) · [Infrastructure v2.1.0](https://github.com/HyMathew/cinevault-infra-report/releases/tag/v2.1.0)
 
 <!-- DELIVERY:END -->
 
-La branche par défaut reste la vitrine documentaire de [v1.0.0](https://github.com/HyMathew/cinevault-api/releases/tag/v1.0.0). Les exemples et références qui suivent portent sur le **contrat exact `5208001`** de la livraison universitaire. Sa différence avec `e2c22dd`, révision de construction de l'image signée, se limite à deux documents. Les sources et images sont distinguées dans le manifeste.
+La branche `master` présente la livraison et contient le code du socle [v1.0.0](https://github.com/HyMathew/cinevault-api/releases/tag/v1.0.0). Les exemples suivent le contrat `5208001`, pointé par le tag `v2.1.0` et déjà qualifié sous RC4. L’attestation porte sur l’image construite depuis `e2c22dd`. L’écart entre les deux révisions porte sur deux fichiers documentaires. [Provenance de l’image API](https://github.com/HyMathew/cinevault-api/actions/runs/46986227928)
 
 ## Le modèle métier
 
@@ -46,12 +46,11 @@ Le profil JSON pédagogique suffit pour observer la création, la recherche et l
 
 ### Lancement isolé
 
-Prérequis : Git et Python 3.13. Cloner la révision universitaire et placer les données dans un répertoire local neuf :
+Avec Git et Python 3.13, cloner le tag de livraison et placer les données dans un répertoire local neuf.
 
 ```sh
-git clone https://github.com/HyMathew/cinevault-api.git
+git clone --branch v2.1.0 https://github.com/HyMathew/cinevault-api.git
 cd cinevault-api
-git checkout --detach 5208001a2f2169e394828481d640fc03e823f68c
 python -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-dev.txt
