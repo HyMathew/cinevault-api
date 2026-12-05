@@ -1,0 +1,135 @@
+{
+  "source_commit": "5208001a2f2169e394828481d640fc03e823f68c",
+  "mode": "academic JSON, fixture synthetic, Flask test client and distinct app read",
+  "requests": [
+    {
+      "request": "GET /health",
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "request": "POST /api/films",
+      "body": {
+        "titre": "Exemple RT0705",
+        "annee": 2001,
+        "realisateur": "A. Martin",
+        "acteurs": [
+          "B. Durand"
+        ],
+        "support": "dvd",
+        "synopsis": "Film fictif de test."
+      },
+      "response": {
+        "status": 201,
+        "location": "/api/films/659e3d38-5db8-4901-8165-5d219ed795d0",
+        "body": {
+          "acteurs": [
+            "B. Durand"
+          ],
+          "annee": 2001,
+          "id": "659e3d38-5db8-4901-8165-5d219ed795d0",
+          "realisateur": "A. Martin",
+          "support": "dvd",
+          "synopsis": "Film fictif de test.",
+          "titre": "Exemple RT0705"
+        }
+      }
+    },
+    {
+      "request": "GET /api/films/659e3d38-5db8-4901-8165-5d219ed795d0",
+      "status": 200,
+      "body": {
+        "acteurs": [
+          "B. Durand"
+        ],
+        "annee": 2001,
+        "id": "659e3d38-5db8-4901-8165-5d219ed795d0",
+        "realisateur": "A. Martin",
+        "support": "dvd",
+        "synopsis": "Film fictif de test.",
+        "titre": "Exemple RT0705"
+      }
+    },
+    {
+      "request": "GET /api/films?q=Exemple&support=dvd",
+      "status": 200,
+      "body": {
+        "films": [
+          {
+            "acteurs": [
+              "B. Durand"
+            ],
+            "annee": 2001,
+            "id": "659e3d38-5db8-4901-8165-5d219ed795d0",
+            "realisateur": "A. Martin",
+            "support": "dvd",
+            "synopsis": "Film fictif de test.",
+            "titre": "Exemple RT0705"
+          }
+        ]
+      }
+    },
+    {
+      "request": "GET /api/films/inexistant",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Film introuvable."
+        }
+      }
+    },
+    {
+      "request": "POST /api/films (annee=true)",
+      "status": 422,
+      "body": {
+        "error": {
+          "code": "validation_error",
+          "fields": {
+            "annee": "Année entière comprise entre 1888 et 2100."
+          },
+          "message": "Données invalides."
+        }
+      }
+    }
+  ],
+  "enterprise": {
+    "mode": "Synthetic initialized JSON v2; public read and unauthenticated mutations only",
+    "requests": [
+      {
+        "request": "GET /api/v1/movies?include=availability",
+        "status": 200,
+        "body": {
+          "availability": {},
+          "copy_summaries": {},
+          "limit": 24,
+          "movies": [],
+          "offset": 0,
+          "total": 0
+        }
+      },
+      {
+        "request": "POST /api/v1/movies (anonymous)",
+        "status": 401,
+        "body": {
+          "error": {
+            "code": "unauthorized",
+            "message": "Authentification requise ou invalide."
+          }
+        }
+      },
+      {
+        "request": "POST /api/films (Enterprise active)",
+        "status": 403,
+        "body": {
+          "error": {
+            "code": "legacy_write_disabled",
+            "message": "Écriture legacy désactivée en mode Enterprise."
+          }
+        }
+      }
+    ]
+  }
+}
